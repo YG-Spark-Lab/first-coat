@@ -67,9 +67,9 @@ outlines the whole film and infills it — raft-like adhesion without any of the
 
 ## Real slicer test (Cura 5.13)
 
-First-layer slice comparison for the same model (M1, 70×45×18mm):
+Test model: RobotArm mechanism assembly (3.4, 176×165×25mm — gears, linkages and brackets). Printer: Voron Trident 300; material: Generic ABS (1.75mm); profile: Fast - 0.2mm (0.2mm layer height); **supports enabled, support brim disabled, build-plate adhesion type = none** (so skirt/brim cannot confuse the comparison).
 
-All shots below are real Cura 5.13 layer-view captures at layer 1 (0.2mm layer height, stock Fast - 0.2mm profile):
+All shots below are real Cura 5.13 layer-view captures at layer 1, viewed from a near-top-down angle tilted ~15° (fit-to-window zoom inside Cura).
 
 **Original first layer (full view)**
 
@@ -79,35 +79,39 @@ All shots below are real Cura 5.13 layer-view captures at layer 1 (0.2mm layer h
 
 ![First layer with film](docs/images/slicer_firstlayer_filled_zh-CN.png)
 
-|  | Original model | After FirstCoat |
-|---|---|---|
-| First-layer coverage | Model bottom only (70×45mm) | Whole film (84×59mm, 7mm offset) |
-| Holes | Uncovered in the first layer | Filled by the film |
-| Cura estimate (Fast - 0.2mm) | ~55 min / 12 g / 4.50 m | ~55 min / 12 g / 4.50 m |
-
 **Close-ups (Cura's own zoom, layer 1)**
 
 Original first layer close-up:
 
 ![Original first layer close-up](docs/images/slicer_firstlayer_original_closeup_zh-CN.png)
 
-First layer with film close-up (infill covers the whole film, holes are filled, cyan ring = film edge):
+First layer with film close-up (infill covers the whole film, holes are filled, red outline = film edge):
 
 ![First layer with film close-up](docs/images/slicer_firstlayer_filled_closeup_zh-CN.png)
 
-**About the material delta**: the film is only 0.1 mm thick, and the model's own first
-layer already covers its 70×45 mm bottom — the film only adds the 7 mm outer ring and the
-hole fills. Measured geometrically, that is about 0.25 g of PLA (~0.1 m of filament),
-below Cura's estimate display precision, which is why both versions show ~55 min /
-12 g / 4.50 m.
+**Measured Cura estimates across film thicknesses**:
 
-Note both are 18.0mm tall — the film sits inside the model's bottom face, so
-**Z height does not change at all**.
+| Version | Film thickness | Print time | Filament weight | Filament length |
+|---|---|---|---|---|
+| Original model (no film) | — | 4h 14m | 60 g | 22.50 m |
+| 1-layer preset | 0.1 mm | 4h 08m | 58 g | 22.10 m |
+| 2-layer preset | 0.2 mm | 4h 35m | 62 g | 23.59 m |
+
+**About the material delta (measured findings)**:
+
+- **0.1 mm film (1-layer preset)**: estimate is essentially identical to the original (within ±0.4 m, i.e. slicer sampling / display rounding). The 0.1 mm film sits below the first layer's sampling plane (layer height 0.2mm), so the slicer does not extrude anything extra for it.
+- **0.2 mm film (2-layer preset)**: a clear, measurable delta (+1.09 m of filament, +21 min) — the outer ring and hole fills are fully sliced.
+
+**Conclusion**: choose a film thickness ≥ your layer height (here 0.2mm layers → at least the 2-layer / 0.2mm preset), otherwise the slicer "absorbs" the film and it provides no adhesion. The actual material delta depends on the model's bottom outline and the chosen film thickness — generate the file and verify in your slicer.
+
+Note: the Z height is unchanged with or without the film — the film sits inside the model's bottom face, so **Z height does not change at all**.
 
 ## Features
 
 - **13 input formats**: STL / 3MF / OBJ / PLY / GLTF / GLB / OFF / DAE / BINVOX / STEP / IGES
 - **7 output formats**: STL / 3MF / OBJ / PLY / GLTF / OFF / DAE
+
+> **Why 13 inputs but 7 outputs?** Input goes through one shared "read → triangulate" pipeline, so broad coverage is cheap; each output format needs its own writer and geometry-fidelity validation. More output formats (and a unified input/output format list) are planned for future releases.
 - **First-layer preview** with four toggleable layers (model projection, film,
   contact footprint, holes) and live area stats
 - **Two outline modes**: convex hull coverage / edge offset (equal distance)
@@ -161,8 +165,8 @@ BINVOX is voxel-rebuilt, with up to half-a-voxel of inherent quantization error.
 
 | | Full edition (13 input formats) | STL-only edition |
 |---|---|---|
-| **🇺🇸 English** | [FirstCoat-v1.0.0-win64-full-en-US.zip](releases/latest) | [FirstCoat-v1.0.0-win64-STL-only-en-US.zip](releases/latest) |
-| **🇨🇳 中文** | [FirstCoat-v1.0.0-win64-full-zh-CN.zip](releases/latest) | [FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip](releases/latest) |
+| **🇺🇸 English** | [FirstCoat-v1.0.0-win64-full-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-full-en-US.zip) | [FirstCoat-v1.0.0-win64-STL-only-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-STL-only-en-US.zip) |
+| **🇨🇳 中文** | [FirstCoat-v1.0.0-win64-full-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-full-zh-CN.zip) | [FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip) |
 
 > Most people want the **full edition**; if you only need STL → STL,
 > the **STL-only edition** is smaller and simpler.

@@ -58,9 +58,9 @@
 
 ## 切片软件实测（Cura 5.13）
 
-同一模型（M1，70×45×18mm）加膜前后的首层切片对比：
+实测模型：RobotArm 机械臂组件（3.4，176×165×25mm，齿轮/连杆/支架多件组合）。打印机 Voron Trident 300，耗材 Generic ABS（1.75mm），切片配置 Fast - 0.2mm（层高 0.2mm）；**支撑开启、支撑 Brim 关闭、构建板附着类型 = 无**（排除裙边/附着圈对对比的干扰）。
 
-以下截图均为 Cura 5.13 分层视图第 1 层（0.2mm 层高，官方 Fast - 0.2mm 配置）实测：
+以下截图均为 Cura 5.13 分层视图第 1 层实测，视角为接近俯视、偏斜约 15° 的斜上方视图（软件内自适应缩放）。
 
 **原始模型首层（全貌）**
 
@@ -70,30 +70,39 @@
 
 ![加膜后首层全貌](docs/images/slicer_firstlayer_filled_zh-CN.png)
 
-| 对比项 | 原始模型 | FirstCoat 加膜后 |
-|---|---|---|
-| 首层覆盖范围 | 仅模型底面（70×45mm） | 整片附着膜（84×59mm，外扩 7mm） |
-| 孔洞 | 首层无覆盖 | 被膜填实 |
-| Cura 估算（Fast - 0.2mm） | 约 55 分钟 / 12g / 4.50m | 约 55 分钟 / 12g / 4.50m |
-
 **近距离特写（Cura 软件层缩放，第 1 层）**
 
 原始模型首层特写：
 
 ![原始模型首层特写](docs/images/slicer_firstlayer_original_closeup_zh-CN.png)
 
-加膜后首层特写（黄色填充覆盖整片膜、孔洞被填实、外圈青色为膜轮廓）：
+加膜后首层特写（黄色填充覆盖整片膜、孔洞被填实、外圈红色为膜外轮廓）：
 
 ![加膜后首层特写](docs/images/slicer_firstlayer_filled_closeup_zh-CN.png)
 
-**关于耗材增量**：膜仅 0.1mm 厚，而模型自身的首层本来就覆盖 70×45mm 的底面——膜实际只增加了外圈 7mm 环带与孔洞填充两部分，几何实测增量约 0.25g PLA（约 0.1m 线材），低于 Cura 估算的显示精度，因此两版估算值都显示为约 55 分钟 / 12g / 4.50m。
+**不同膜厚的 Cura 估算实测**：
 
-注意 Z 向尺寸都是 18.0mm——膜只有 0.1mm 且位于模型底面之内，**Z 向高度零增加**。
+| 版本 | 膜厚 | 打印耗时 | 耗材重量 | 耗材长度 |
+|------|------|---------|---------|---------|
+| 原始模型（无膜） | — | 4小时14分 | 60g | 22.50m |
+| 1 层预设 | 0.1mm | 4小时8分 | 58g | 22.10m |
+| 2 层预设 | 0.2mm | 4小时35分 | 62g | 23.59m |
+
+**关于耗材增量（实测结论）**：
+
+- **0.1mm 膜（1 层预设）**：与原件估算基本一致（差异 ±0.4m 以内，在切片器采样与显示取整误差范围内）。原因是膜厚 0.1mm 低于层高 0.2mm——薄膜位于首层采样面之下，切片器不会为它额外挤出。
+- **0.2mm 膜（2 层预设）**：出现明确增量（+1.09m 线材、+21 分钟），即外扩环带 + 孔洞填充被完整切片。
+
+**结论**：膜厚应 ≥ 层高（本例 0.2mm 层高 → 至少选 2 层预设/0.2mm 膜），否则薄膜会被切片器"吸收"而失去附着作用。耗材增量与模型底面轮廓和所选膜厚直接相关，可用本工具生成后在切片软件中复核。
+
+注意：加膜前后 Z 向高度不变（膜位于模型底面之内，**Z 向高度零增加**）。
 
 ## 特性
 
 - **13 种输入格式**：STL / 3MF / OBJ / PLY / GLTF / GLB / OFF / DAE / BINVOX / STEP / IGES
 - **7 种输出格式**：STL / 3MF / OBJ / PLY / GLTF / OFF / DAE
+
+> **关于输入/输出格式数量差异**：输入侧走"读取 → 三角化"统一管线，格式覆盖广；输出侧每种格式都需要独立的写入器与几何保真校验，目前提供 7 种主流格式。后续版本会逐步扩充输出格式（并评估统一输入/输出格式清单），让输入支持的每种格式都能等格式导出。
 - **首层预览**：模型投影 / 薄膜 / 底层截面 / 孔洞四个图层可独立开关，实时显示面积统计
 - **两种轮廓模式**：凸包全覆盖 / 沿边缘等距外扩
 - **填充孔洞**：整片覆盖或环形膜，可跳过指定大小的孔（保护螺丝孔）
@@ -129,7 +138,7 @@
 → 薄膜挤出 → 布尔并集（单 Body）→ 导出
 ```
 
-底层技术：trimesh（网格）+ shapely（多边形）+ manifold3d（布尔引擎）。详见[技术实现简介](docs/USAGE.zh-CN.md#17-技术实现简介how-it-works)。
+底层技术：trimesh（网格）+ shapely（多边形）+ manifold3d（布尔引擎）。详见[技术实现简介](docs/USAGE.zh-CN.md#17-技术实现简介)。
 
 ## 支持的格式
 
@@ -144,8 +153,8 @@
 
 | | 完整版（13 种输入格式） | STL 专用版（只收 STL） |
 |---|---|---|
-| **🇨🇳 中文** | [FirstCoat-v1.0.0-win64-full-zh-CN.zip](releases/latest) | [FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip](releases/latest) |
-| **🇺🇸 English** | [FirstCoat-v1.0.0-win64-full-en-US.zip](releases/latest) | [FirstCoat-v1.0.0-win64-STL-only-en-US.zip](releases/latest) |
+| **🇨🇳 中文** | [FirstCoat-v1.0.0-win64-full-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-full-zh-CN.zip) | [FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip) |
+| **🇺🇸 English** | [FirstCoat-v1.0.0-win64-full-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-full-en-US.zip) | [FirstCoat-v1.0.0-win64-STL-only-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-STL-only-en-US.zip) |
 
 > 大多数人下载**完整版**即可；如果你只需要 STL → STL，**STL 专用版**更小更简单。
 

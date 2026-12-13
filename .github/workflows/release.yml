@@ -41,9 +41,9 @@ jobs:
           echo "## Downloads" >> $GITHUB_EVENT_PATH
           echo "" >> $GITHUB_EVENT_PATH
           echo "Portable editions (bundled runtime, unzip & double-click):" >> $GITHUB_EVENT_PATH
-          echo "- FirstCoat-v${{ github.ref_name #3 }}-win64-full-zh-CN.zip" >> $GITHUB_EVENT_PATH
-          echo "- FirstCoat-v${{ github.ref_name #3 }}-win64-STL-only-zh-CN.zip" >> $GITHUB_EVENT_PATH
-          echo "- FirstCoat-v${{ github.ref_name #3 }}-win64-full-en-US.zip" >> $GITHUB_EVENT_PATH
-          echo "- FirstCoat-v${{ github.ref_name #3 }}-win64-STL-only-en-US.zip" >> $GITHUB_EVENT_PATH
+          echo "- FirstCoat-v${{ github.ref_name }}-win64-full-zh-CN.zip" >> $GITHUB_EVENT_PATH
+          echo "- FirstCoat-v${{ github.ref_name }}-win64-STL-only-zh-CN.zip" >> $GITHUB_EVENT_PATH
+          echo "- FirstCoat-v${{ github.ref_name }}-win64-full-en-US.zip" >> $GITHUB_EVENT_PATH
+          echo "- FirstCoat-v${{ github.ref_name }}-win64-STL-only-en-US.zip" >> $GITHUB_EVENT_PATH
           echo "Portable ZIPs with bundled runtime are built locally via build_variants.py and attached to the release by the maintainer." >> $GITHUB_EVENT_PATH
         shell: pwsh

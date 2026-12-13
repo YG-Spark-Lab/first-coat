@@ -167,7 +167,7 @@ Everything here is the **default** used by files without their own settings. Whe
 | --- | --- | --- | --- |
 | Orientation | Not set (keep each file's current orientation) | Not set / As loaded / Flip 180° / Rotate X ±90° / Rotate Y ±90° | Repositions the model before the footprint is taken. See [section 15](#15-orientation-presets) |
 | Generate adhesion film | Ticked | On / Off | Off = **format conversion only** (rotation still applies); the film settings block collapses |
-| Thickness (mm) | **0.1** | 0.05 – 5, step 0.05 | Film height in Z. Thin = less material, cleaner peel. Thick = stronger bite, but more likely to squeeze a little flashing out at the edges. 0.1 mm roughly matches a typical first layer, so film and model fuse into one piece |
+| Thickness (mm) | **0.1** | 0.05 – 5, step 0.05 | Film height in Z. Thin = less material, cleaner peel. Thick = stronger bite, but more likely to squeeze a little flashing out at the edges. 0.1 mm roughly matches a typical first layer, so film and model fuse into one piece. **Note: film thickness should be ≥ your slicer's layer height** (e.g. ≥ 0.2 mm for 0.2 mm layers) — a thinner film is "absorbed" by the slicer without real extrusion and provides no extra adhesion (see the Cura test in the README) |
 | Outward offset (mm) | **7** | 0 – 50, step 1 | How far the film extends past the model outline. 0 = flush with the outline; 7 mm is a sensible "enough grip, not ridiculous" value |
 | Contour mode | Convex hull coverage | Convex hull coverage / Edge offset | See 5.2 |
 | Fill holes | Ticked | On / Off | See 5.3 |

@@ -1,5 +1,7 @@
 # GitHub 同类仓库调研报告 & FirstCoat 建仓建议
 
+> **存档说明**：本文为建仓前的调研与计划存档。文中出现的 v1.3.0 为本地预研版本号，firstflood 为项目旧代号；GitHub 上实际发布的版本为 **v1.0.0**（仓库 YG-Spark-Lab/first-coat），主程序文件名为 `firstcoat.py`。下文计划细节以实际仓库为准。
+
 > 调研时间：2026-12-12 ｜ 样本：5,139 个去重仓库（元数据）+ 9 个高星代表仓库（深度抽样）
 > 数据源：GitHub Search API（24 组查询：3d-printing / stl / slicer / mesh-processing / bed-adhesion / raft / brim / cura plugin 等）
 
