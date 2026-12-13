@@ -1,0 +1,3738 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+FirstCoat — 首层附着膜生成器 v1.0.0 (Web UI)
+启动本地服务器，浏览器打开操作界面。
+
+核心功能：在 STL/3MF/OBJ 等模型的底面生成一层薄附着膜，替代筏层(raft)。
+扩展功能：打印朝向预设、模型信息面板、批量处理、多格式输出。
+
+MIT License. Copyright (c) 2026 y.g.zhao.666@gmail.com
+"""
+import os, sys, json, threading, queue, webbrowser, time, tempfile, urllib.parse
+from pathlib import Path
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+
+# ── 依赖检测 ──────────────────────────────────────────────
+_missing = []
+for _m in ('numpy', 'trimesh', 'shapely', 'manifold3d'):
+    try:
+        __import__(_m)
+    except ImportError:
+        _missing.append(_m)
+if _missing:
+    print(f"缺少依赖: {', '.join(_missing)}")
+    print("请运行 setup_env.bat 或: pip install " + " ".join(_missing))
+    input("按回车退出...")
+    sys.exit(1)
+
+import numpy as np
+import trimesh
+import shapely
+from shapely.geometry import Polygon
+from shapely.ops import unary_union
+
+APP_DIR = Path(__file__).resolve().parent
+SETTINGS_FILE = APP_DIR / "firstcoat_settings.json"
+# 端口可被环境变量 FF_PORT 覆盖（便于多语言版本并行运行）
+try:
+    PORT = int(os.environ.get('FF_PORT', 18790))
+except ValueError:
+    PORT = 18790
+VERSION = "1.0.0"
+
+# 支持的输入/输出格式
+# 网格格式（trimesh 直读）：STL/3MF/OBJ/PLY/GLTF/GLB + OFF/DAE/COLLADA/BINVOX
+# CAD 实体格式（cadquery-ocp 网格化）：STEP/IGES —— 均为开源非私有格式
+INPUT_EXTS = {'.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb',
+              '.off', '.dae', '.binvox', '.step', '.stp', '.iges', '.igs'}
+CAD_EXTS = {'.step', '.stp', '.iges', '.igs'}
+OUTPUT_FORMATS = ['stl', '3mf', 'obj', 'ply', 'gltf', 'off', 'dae']
+
+# 打印朝向预设
+ORIENTATIONS = {
+    'original':   {'label': '无旋转',       'axis': None, 'angle': None},
+    'flip_180':   {'label': '翻转 180°',    'axis': 'z',  'angle': 180},
+    'rot_x_90':   {'label': '绕 X 轴 90°',  'axis': 'x',  'angle': 90},
+    'rot_x_-90':  {'label': '绕 X 轴 -90°', 'axis': 'x',  'angle': -90},
+    'rot_y_90':   {'label': '绕 Y 轴 90°',  'axis': 'y',  'angle': 90},
+    'rot_y_-90':  {'label': '绕 Y 轴 -90°', 'axis': 'y',  'angle': -90},
+}
+
+# ═══════════════════════════════════════════════════════════
+# 核心引擎
+# ═══════════════════════════════════════════════════════════
+
+def _sew_iges_shapes(raw_shapes, Shape):
+    """IGES 松散面缝合：IGES 是纯曲面格式，各面独立导出、共享边界不连续，
+    直接逐面网格化会产生 T 形裂缝（非水密、非流形，manifold3d 拒绝）。
+    用 BRepBuilderAPI_Sewing 按容差缝合成闭合壳、MakeSolid 成实体后再网格化。
+    容差随模型尺度自适应（1e-6×尺度起步，逐级放大重试）。失败退回原始形状。"""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Sewing, BRepBuilderAPI_MakeSolid
+    scale = 0.0
+    for s in raw_shapes:
+        try:
+            b = Shape.cast(s).BoundingBox()
+            scale = max(scale, b.xmax - b.xmin, b.ymax - b.ymin, b.zmax - b.zmin)
+        except Exception:
+            pass
+    base_tol = max(1e-4, scale * 1e-6)
+    for tol in (base_tol, base_tol * 10, base_tol * 100):
+        try:
+            sew = BRepBuilderAPI_Sewing()
+            sew.SetTolerance(tol)
+            for s in raw_shapes:
+                sew.Add(s)
+            sew.Perform()
+            if sew.NbFreeEdges() > 0 or sew.NbMultipleEdges() > 0:
+                continue  # 没缝严，放大容差重试
+            targets = []
+            for shell in Shape.cast(sew.SewedShape()).Shells():
+                try:
+                    ms = BRepBuilderAPI_MakeSolid(shell.wrapped)
+                    ms.Build()
+                    if ms.IsDone() and not ms.Solid().IsNull():
+                        targets.append(ms.Solid())
+                        continue
+                except Exception:
+                    pass
+                targets.append(shell.wrapped)
+            if targets:
+                return targets
+        except Exception:
+            break
+    return raw_shapes
+
+
+def _load_cad_mesh(inp):
+    """STEP/IGES 等 CAD 实体格式：OCC 内核（cadquery-ocp）网格化后返回 Trimesh。
+    直线偏差 0.1mm（与切片软件常用精度一致）。流程照搬 cadquery 官方 importStep：
+    TransferRoot 逐个转移根实体再 Shape(i) 收集——RootForTransfer 会返回产品
+    结构等非几何项导致 Null shape。IGES 走 TransferRoots+Shape(i) 同一收集路径，
+    并先经 _sew_iges_shapes 缝合（IGES 松散面直接网格化会产生 T 形裂缝）。"""
+    import OCP.IFSelect
+    from cadquery.occ_impl.shapes import Shape
+    ext = os.path.splitext(str(inp))[1].lower()
+    if ext in ('.step', '.stp'):
+        from OCP.STEPControl import STEPControl_Reader
+        reader = STEPControl_Reader()
+        if int(reader.ReadFile(str(inp))) != int(OCP.IFSelect.IFSelect_RetDone):
+            raise RuntimeError("STEP 文件读取失败（版本或编码不受支持）")
+        for i in range(reader.NbRootsForTransfer()):
+            reader.TransferRoot(i + 1)
+    else:
+        from OCP.IGESControl import IGESControl_Reader
+        reader = IGESControl_Reader()
+        if int(reader.ReadFile(str(inp))) != int(OCP.IFSelect.IFSelect_RetDone):
+            raise RuntimeError("IGES 文件读取失败")
+        reader.TransferRoots()
+    raw_shapes = [reader.Shape(i + 1) for i in range(reader.NbShapes())]
+    if ext in ('.iges', '.igs'):
+        raw_shapes = _sew_iges_shapes(raw_shapes, Shape)
+    meshes = []
+    for shp in raw_shapes:
+        sh = Shape.cast(shp)
+        try:
+            verts_cq, faces = sh.tessellate(0.1)
+        except Exception:
+            continue
+        if len(verts_cq) and len(faces):
+            verts = np.array([[p.x, p.y, p.z] for p in verts_cq], dtype=float)
+            # process 默认合并顶点：tessellate 输出的重复顶点必须焊接，否则非水密
+            meshes.append(trimesh.Trimesh(vertices=verts,
+                                          faces=np.array(faces, dtype=np.uint32)))
+    if not meshes:
+        raise RuntimeError("CAD 文件中没有可网格化的实体")
+    return trimesh.util.concatenate(meshes) if len(meshes) > 1 else meshes[0]
+
+
+def _voxel_grid_to_mesh(grid, voxel_size, origin):
+    """bool 体素网格 → 方块网格（共面合并，水密）。
+    grid[i,j,k] 对应立方体 [origin+(i,j,k)*s, origin+(i+1,j+1,k+1)*s]。
+    仅输出暴露在外的面（邻居为空），最后按体积符号校正朝向。"""
+    if grid.size == 0 or not grid.any():
+        raise RuntimeError("体素数据为空")
+    g = np.pad(grid, 1)  # False 边界，越界邻居视为空
+    all_v, all_f = [], []
+    vbase = 0
+    inner = (slice(1, -1),) * 3
+    for axis in range(3):
+        for sign in (0, 1):  # 0=负侧面 1=正侧面
+            sl_n = list(inner)
+            sl_n[axis] = slice(2, None) if sign else slice(None, -2)
+            mask = g[inner] & ~g[tuple(sl_n)]
+            idx = np.argwhere(mask)  # (N,3)
+            if len(idx) == 0:
+                continue
+            others = [i for i in range(3) if i != axis]
+            b, c = others
+            N = len(idx)
+            p = idx[:, axis] + sign
+            corners = np.zeros((N, 4, 3), dtype=np.float64)
+            for ci, (bo, co) in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+                corners[:, ci, b] = idx[:, b] + bo
+                corners[:, ci, c] = idx[:, c] + co
+            corners[:, :, axis] = p[:, None]
+            verts = corners.reshape(-1, 3) * voxel_size + origin
+            # 每个四边形独立 4 顶点：第 j 个四边形的顶点基址是 vbase + 4*j
+            faces = np.empty((2 * N, 3), dtype=np.uint32)
+            qbase = (vbase + 4 * np.arange(N))[:, None]
+            faces[0::2] = qbase + np.array([0, 1, 2])
+            faces[1::2] = qbase + np.array([0, 2, 3])
+            all_v.append(verts)
+            all_f.append(faces)
+            vbase += 4 * N
+    mesh = trimesh.Trimesh(vertices=np.vstack(all_v),
+                           faces=np.vstack(all_f), process=True)
+    # 各面绕向不一致（不同轴叉乘方向不同），用 fix_normals 按封闭体统一朝外
+    try:
+        trimesh.repair.fix_normals(mesh)
+    except Exception:
+        if mesh.volume < 0:
+            mesh.invert()
+    return mesh
+
+
+def _load_binvox_mesh(inp):
+    """标准 binvox 规范读取（patrickmin.com 规范：b/B/d/# 头 + 调色板 + RLE 数据）。
+    trimesh 的加载器只认自家方言头（dim/translate/scale/data），读不了标准文件，
+    这里自写解析：RLE 解码为体素网格后走 _voxel_grid_to_mesh。"""
+    data = open(str(inp), 'rb').read()
+    if not data.startswith(b'binvox 1'):
+        raise RuntimeError("不是 binvox 1 格式文件")
+    header, pos = {}, 0
+    n = len(data)
+    while pos < n:
+        eol = data.find(b'\n', pos)
+        if eol < 0:
+            eol = n
+        line = data[pos:eol]
+        pos = eol + 1
+        try:
+            s = line.decode('ascii').strip()
+        except UnicodeDecodeError:
+            pos -= len(line) + 1  # 回退到二进制起点（调色板+RLE 数据）
+            break
+        if not s or s == 'binvox 1':
+            continue
+        parts = s.split()
+        if s.startswith('#'):
+            # 规范里 "# N" 既是注释语法也是调色板数量声明
+            header['palette'] = int(parts[1]) if len(parts) > 1 else 0
+            continue
+        header[parts[0]] = parts[1:]
+    if 'b' not in header or 'B' not in header or 'd' not in header:
+        raise RuntimeError("binvox 头部不完整（缺 b/B/d）")
+    bbox_min = np.array(header['b'], dtype=float)
+    bbox_max = np.array(header['B'], dtype=float)
+    dims = np.array(header['d'], dtype=np.int64)
+    palette_n = header.get('palette', 0)
+    # 跳过调色板（(index,R,G,B,A) × N；N=0 时按 1 项计）
+    pos += 5 * (palette_n if palette_n > 0 else 1)
+    rle = np.frombuffer(data[pos:], dtype=np.uint8)
+    if len(rle) < 2 or len(rle) % 2:
+        raise RuntimeError("binvox 数据段损坏（RLE 长度异常）")
+    counts = rle[0::2].astype(np.int32)
+    values = rle[1::2]
+    total = int(dims[0] * dims[1] * dims[2])
+    flat = np.repeat(values, counts)
+    if len(flat) < total:
+        raise RuntimeError("binvox RLE 数据不足以填满体素网格（文件损坏）")
+    # 数据顺序 x 最快、然后 y、然后 z → reshape(z,y,x) 再转置到 (x,y,z)
+    grid = (flat[:total].reshape(int(dims[2]), int(dims[1]), int(dims[0]))
+            .transpose(2, 1, 0).astype(bool))
+    voxel_size = (bbox_max - bbox_min) / dims
+    mesh = _voxel_grid_to_mesh(grid, voxel_size, bbox_min)
+    if mesh.is_watertight and mesh.volume > 0:
+        return mesh
+    # 体素对角接触（仅边/角相邻）会产生非流形边 → 网格非水密、法向修复失败、
+    # 布尔引擎拒绝（"Not all meshes are volumes"）。fallback 到 marching_cubes
+    # （保证流形水密）+ 六面裁剪回精确 bbox。误差 ≤ 半个体素，属体素格式固有限制。
+    return _binvox_mc_fallback(grid, voxel_size, bbox_min, bbox_max)
+
+
+def _binvox_mc_fallback(grid, voxel_size, bbox_min, bbox_max):
+    """binvox 体素网格的 marching_cubes 重建（skimage），六面裁剪回精确包围盒。"""
+    from trimesh.voxel.ops import matrix_to_marching_cubes
+    from manifold3d import Manifold, Mesh as _MMesh
+    mesh = matrix_to_marching_cubes(matrix=grid,
+                                    pitch=[float(v) for v in voxel_size])
+    mesh.apply_translation(bbox_min)
+    trimesh.repair.fix_normals(mesh)
+    if mesh.volume < 0:
+        mesh.invert()
+    mf = Manifold(mesh=_MMesh(
+        vert_properties=np.ascontiguousarray(mesh.vertices, dtype=np.float32),
+        tri_verts=np.ascontiguousarray(mesh.faces, dtype=np.uint32)))
+    # 裁掉 MC 等值面在体素外边界伸出的部分（保留 bbox 内）
+    mf = mf.trim_by_plane((0.0, 0.0, 1.0), float(bbox_min[2]))
+    mf = mf.trim_by_plane((0.0, 0.0, -1.0), -float(bbox_max[2]))
+    mf = mf.trim_by_plane((1.0, 0.0, 0.0), float(bbox_min[0]))
+    mf = mf.trim_by_plane((-1.0, 0.0, 0.0), -float(bbox_max[0]))
+    mf = mf.trim_by_plane((0.0, 1.0, 0.0), float(bbox_min[1]))
+    mf = mf.trim_by_plane((0.0, -1.0, 0.0), -float(bbox_max[1]))
+    fixed = mf.to_mesh()
+    out = trimesh.Trimesh(vertices=np.array(fixed.vert_properties, dtype=np.float64),
+                          faces=np.array(fixed.tri_verts, dtype=np.uint32))
+    trimesh.repair.fix_normals(out)
+    if out.volume < 0:
+        out.invert()
+    return out
+
+
+def load_mesh(inp):
+    """加载网格模型，统一返回 trimesh.Trimesh（各调用点共用）。
+    force='mesh' 会把 3MF/GLTF 等 Scene 容器的全部几何体合并为单个 Trimesh，
+    避免 Scene 无 .vertices/.faces 属性导致 'Scene' object has no attribute 'vertices'。
+    STEP/IGES 为 CAD 实体格式，trimesh 无法直读，走 cadquery-ocp 网格化分支；
+    BINVOX 走标准规范自解析（trimesh 只认自家方言头，读不了标准文件）。"""
+    ext = os.path.splitext(str(inp))[1].lower()
+    if ext in CAD_EXTS:
+        return _load_cad_mesh(inp)
+    if ext == '.binvox':
+        return _load_binvox_mesh(inp)
+    m = trimesh.load(inp, force='mesh')
+    if not isinstance(m, trimesh.Trimesh):
+        m = trimesh.Trimesh(vertices=m.vertices, faces=m.faces)
+    return m
+
+
+def _tri_polys(m):
+    """向量化提取网格的 XY 投影三角形多边形（过滤退化面）。
+    shapely.polygons 一次性创建全部多边形，71k 面比逐个 Polygon 快约 3 倍。"""
+    tris = m.vertices[m.faces][:, :, :2]
+    v0, v1, v2 = tris[:, 0], tris[:, 1], tris[:, 2]
+    areas = 0.5 * np.abs((v1[:, 0] - v0[:, 0]) * (v2[:, 1] - v0[:, 1])
+                         - (v2[:, 0] - v0[:, 0]) * (v1[:, 1] - v0[:, 1]))
+    # 退化面阈值随模型尺度缩放：固定 0.001mm² 会把米制/归一化单位模型（如部分 PLY/OBJ）
+    # 的有效三角面全部过滤导致「未找到截面」；mm 级模型保持 0.001 上限不改变既有行为
+    scale = float(np.ptp(m.vertices[:, 0])) * float(np.ptp(m.vertices[:, 1]))
+    thresh = max(min(0.001, scale * 1e-6), 1e-12)
+    sel = tris[areas > thresh]
+    if len(sel) == 0:
+        return None
+    return shapely.polygons(sel)
+
+
+def get_cross_section_polygons(mesh, slice_z, comps=None):
+    """在指定 Z 高度提取模型底面 footprint，返回 (外区域列表[含孔洞], 孔洞列表)。
+
+    对每个在该高度存在的零件取「三角面投影并集」。相比 mesh.section 的环追踪，
+    三角面并集对复杂装配体（零件在 XY 重叠、薄壁件）稳健，不会自相交丢件。
+    全部零件都贴板时退化为单次并集（并集满足结合律，结果等价，省 N-1 次 union）。
+    comps 可传入调用方已计算的 mesh.split() 结果，避免重复 split。
+    """
+    if comps is None:
+        try:
+            comps = mesh.split()
+        except Exception:
+            comps = [mesh]
+    if not comps:
+        # trimesh 对顶点未合并的网格（glTF 逐面法线、部分 OBJ）split 可能返回空列表，
+        # 空列表不代表没有几何，回退为整体单部件
+        comps = [mesh]
+    touching = [c for c in comps if not (c.bounds[0][2] > slice_z or c.bounds[1][2] < slice_z)]
+    if not touching:
+        return [], []
+    if len(touching) == len(comps):
+        polys = _tri_polys(mesh)
+        if polys is None:
+            return [], []
+        model_area = _union_all_parallel(polys)
+    else:
+        footprints = []
+        for c in touching:
+            polys = _tri_polys(c)
+            if polys is not None:
+                footprints.append(_union_all_parallel(polys))
+        if not footprints:
+            return [], []
+        model_area = unary_union(footprints)
+    geoms = model_area.geoms if model_area.geom_type == 'MultiPolygon' else [model_area]
+    polys = [g for g in geoms if g.area > 0.001]
+    hole_polys = [Polygon(list(i.coords)) for g in geoms for i in g.interiors]
+    return polys, hole_polys
+
+
+def find_plate_z(mesh, layer, comps=None):
+    """平台高度 = 多数零件底面所在高度（容差内取众数）。
+    避免个别零件下沉/凸起导致切片高度漏掉贴板零件。
+    comps 可传入调用方已计算的 mesh.split() 结果，避免重复 split。"""
+    if comps is None:
+        try:
+            comps = mesh.split()
+        except Exception:
+            return float(mesh.bounds[0][2])
+    if not comps:
+        return float(mesh.bounds[0][2])
+    zmins = sorted(round(float(c.bounds[0][2]), 2) for c in comps)
+    tol = max(float(layer), 0.1)
+    # 在候选底面高度中，取容差内零件数最多的那个作为平台高度
+    best = max(set(zmins), key=lambda z: sum(1 for zi in zmins if abs(zi - z) <= tol))
+    return best
+
+
+def apply_orientation(mesh, orientation_key):
+    """按预设朝向旋转模型，返回新 mesh（不修改原始对象）"""
+    if orientation_key not in ORIENTATIONS or orientation_key == 'original':
+        return mesh
+    o = ORIENTATIONS[orientation_key]
+    if o['angle'] is None:
+        return mesh
+    from trimesh.transformations import rotation_matrix
+    m = mesh.copy()  # 浅拷贝即可：apply_transform 生成新顶点数组，不污染原对象
+    axis_vec = {'x': [1, 0, 0], 'y': [0, 1, 0], 'z': [0, 0, 1]}[o['axis']]
+    T = rotation_matrix(np.radians(float(o['angle'])), axis_vec)
+    m.apply_transform(T)
+    return m
+
+
+def _repair_with_manifold(s):
+    """用 manifold3d 修复非流形/非水密的拉伸体（复杂带孔多边形拉伸常见）"""
+    import manifold3d
+    m3 = manifold3d.Manifold(mesh=manifold3d.Mesh(
+        vert_properties=np.ascontiguousarray(s.vertices, dtype=np.float32),
+        tri_verts=np.ascontiguousarray(s.faces, dtype=np.uint32)))
+    mm = m3.to_mesh()
+    return trimesh.Trimesh(vertices=np.array(mm.vert_properties),
+                           faces=np.array(mm.tri_verts), process=False)
+
+
+def _extrude_robust(poly, thickness):
+    """拉伸 2D 多边形为 3D 实体（退化面过滤版）。
+    earcut 三角化对带孔复杂多边形会产生零面积退化三角面，拉伸后侧壁退化为
+    非流形边，manifold3d 修复直接拒绝（Not manifold）。过滤退化面后拉伸即可修复。"""
+    v, f = trimesh.creation.triangulate_polygon(poly)
+    a = v[f][:, :, :2]
+    cross = (a[:, 1, 0] - a[:, 0, 0]) * (a[:, 2, 1] - a[:, 0, 1]) \
+          - (a[:, 2, 0] - a[:, 0, 0]) * (a[:, 1, 1] - a[:, 0, 1])
+    f = f[np.abs(cross) > 1e-12]
+    return trimesh.creation.extrude_triangulation(vertices=v, faces=f, height=thickness)
+
+
+def generate_film(inp, out, cfg, log=print):
+    """
+    核心生成流程：加载模型 → 截面提取 → 薄膜生成 → 布尔并集 → 导出
+    
+    cfg 字段:
+        thickness, layer, outward, mode, fill_holes,
+        boolean_union, skip_small, skip_large, orientation
+    """
+    log(f"加载：{inp}")
+    orient = cfg.get('orientation', 'original')
+    t0 = float(cfg.get('thickness', 0.1))
+    # 切片高度是内部细节：按膜厚自动推导（略高于底面取轮廓）
+    layer = cfg.get('layer') or max(0.2, t0)
+    # 底面截面（网格加载+朝向+投影并集）走共享缓存：预览过的参数组合直接命中
+    fp = get_footprint(inp, orient, layer, log)
+    mesh = fp['mesh']
+    log(f"  顶点 {fp['n_verts']}，面 {fp['n_faces']}")
+    if orient != 'original':
+        log(f"  朝向：{ORIENTATIONS.get(orient, {}).get('label', '?')}")
+
+    plate_z = fp['plate_z']
+    z_min = mesh.bounds[0][2]
+    if abs(plate_z - z_min) > 1e-6:
+        log(f"  平台高度 {plate_z:.2f}（模型最低点 {z_min:.2f}，已避开下沉件）")
+
+    model_area = fp['model_area']
+    hole_polys = fp['hole_polys']
+    # 底面接触截面（manifold 水平切片，含真实孔洞；为 None 时回退投影外廓）
+    contact_region = fp.get('contact_region')
+    contact_ext = fp.get('contact_ext_polys')
+    contact_holes = fp.get('contact_holes')
+    ma_geoms = model_area.geoms if model_area.geom_type == 'MultiPolygon' else [model_area]
+    log(f"  {len(ma_geoms)} 区域，{len(hole_polys)} 孔洞，面积 {model_area.area:.1f} mm²")
+
+    # 外扩边界
+    exteriors = [Polygon(g.exterior.coords) for g in ma_geoms]
+    solid = unary_union(exteriors)
+    if cfg['mode'] == 'hull':
+        film_boundary = solid.convex_hull.buffer(cfg['outward'], join_style=1)
+        log(f"  凸包+外扩 {cfg['outward']}mm")
+    else:
+        film_boundary = solid.buffer(cfg['outward'], join_style=2, mitre_limit=5.0)
+        log(f"  沿边缘外扩 {cfg['outward']}mm")
+
+    # 薄膜区域
+    if cfg['fill_holes']:
+        # 填充孔洞：整片覆盖（含模型正下方），输出连续整片薄膜。
+        # 切片时只需绕整片轮廓一圈再填充内部，避免环形膜与模型底面分开起笔落笔。
+        film_2d = film_boundary
+        # 跳过指定大小的孔洞（用接触截面真实孔洞；只处理与薄膜区域实际相交的孔：
+        # 模型实心区内部的孔不在薄膜内，盲目做差会产生自相交碎片导致拉伸非流形）
+        holes_src = contact_holes if contact_holes is not None else hole_polys
+        skip = []
+        if cfg['skip_small'] > 0:
+            skip += [h for h in holes_src if h.area < cfg['skip_small'] and h.intersects(film_2d)]
+        if cfg['skip_large'] > 0:
+            skip += [h for h in holes_src if h.area > cfg['skip_large'] and h.intersects(film_2d)]
+        if skip:
+            film_2d = film_2d.difference(unary_union(skip))
+            log(f"  填充孔洞，保留 {len(skip)} 孔洞")
+        log("  模式：填充孔洞（首层整片覆膜，切片更快速）")
+    else:
+        cut = unary_union(contact_ext) if contact_ext else solid
+        film_2d = film_boundary.difference(cut)
+
+    if film_2d.is_empty or film_2d.area < 1.0:
+        raise RuntimeError("薄膜面积为 0，请检查参数")
+
+    # 拉伸为 3D 薄膜（过滤 buffer 噪声碎片，manifold3d 修复非水密拉伸体）
+    films = []
+    film_area = 0.0
+    film_h = t0  # 膜厚 = 用户设定值
+    geoms = list(film_2d.geoms) if film_2d.geom_type == 'MultiPolygon' else [film_2d]
+    for g in geoms:
+        if g.area < 1.0:
+            continue
+        try:
+            s = trimesh.creation.extrude_polygon(g, film_h)
+            s.apply_translation([0, 0, plate_z])
+            if not s.is_watertight:
+                try:
+                    s = _repair_with_manifold(s)
+                except Exception:
+                    # 退化三角面导致的非流形，过滤后重试
+                    s = _extrude_robust(g, film_h)
+                    s.apply_translation([0, 0, plate_z])
+                    if not s.is_watertight:
+                        s = _repair_with_manifold(s)
+            films.append(s)
+            film_area += g.area
+        except Exception as e:
+            log(f"  警告：拉伸失败 {e}")
+    if not films:
+        raise RuntimeError("未生成薄膜")
+
+    # 布尔并集（单 Body）：先合并薄膜再与模型并集，避免多网格并集失败
+    if cfg['boolean_union']:
+        try:
+            films_merged = trimesh.util.concatenate(films)
+            result = trimesh.boolean.union([mesh, films_merged], engine='manifold')
+            # 清理布尔产生的内部空腔残壳（负体积独立壳，如膜封顶模型底孔后封闭的空气腔），
+            # 保证输出为纯净实体；同时报告最终实体数供融合校验
+            comps = result.split()
+            keep = [c for c in comps if c.volume >= 0]
+            dropped = len(comps) - len(keep)
+            if dropped:
+                result = trimesh.util.concatenate(keep) if len(keep) > 1 else keep[0]
+            if len(keep) == 1:
+                log(f"  布尔并集完成：已融合为单一整体（{len(result.faces)} 面）" + (f"，清除 {dropped} 个空腔残壳" if dropped else ""))
+            else:
+                log(f"  布尔并集完成：{len(keep)} 个实体（含互不接触的独立部件属正常）" + (f"，清除 {dropped} 个空腔残壳" if dropped else ""))
+        except Exception as e:
+            result = trimesh.util.concatenate([mesh] + films)
+            log(f"  布尔并集失败（{e}），回退多 Body")
+    else:
+        result = trimesh.util.concatenate([mesh] + films)
+
+    # 导出（格式由输出文件扩展名决定）
+    result.export(out)
+    log(f"  完成！{out}")
+    log(f"  薄膜 {film_area:.0f} mm²，{len(films)} 块，{cfg['thickness']}mm")
+
+
+def convert_only(inp, out, cfg, log=print):
+    """仅格式转换（可选朝向旋转），不生成附着膜"""
+    log(f"加载：{inp}")
+    mesh = load_mesh_cached(inp)
+    log(f"  顶点 {len(mesh.vertices)}，面 {len(mesh.faces)}")
+
+    orient = cfg.get('orientation', 'original')
+    if orient != 'original':
+        label = ORIENTATIONS.get(orient, {}).get('label', '?')
+        mesh = apply_orientation(mesh, orient)
+        log(f"  朝向：{label}")
+
+    mesh.export(out)
+    log(f"  完成！{out}")
+
+
+
+
+
+def _contact_section_loops(mesh, plate_z, layer, log=print):
+    """底面接触实体截面：在平台高度切水平截面（manifold3d），保留真实孔洞。
+    只包含与平台实际接触的实体部分（悬空部件自然不出现）。
+    返回环坐标列表 [[ [x,y],... ], ...]（绕向：外环 CCW、孔 CW，供 nonzero 填充）。
+    失败返回 None（调用方回退投影外廓）。"""
+    try:
+        import manifold3d
+        m3 = manifold3d.Manifold(mesh=manifold3d.Mesh(
+            vert_properties=np.ascontiguousarray(mesh.vertices, dtype=np.float32),
+            tri_verts=np.ascontiguousarray(mesh.faces, dtype=np.uint32)))
+        eps = max(0.005, float(layer) * 0.02)
+        loops = m3.slice(height=plate_z + eps).to_polygons()
+        out = []
+        for lp in loops:
+            a = np.asarray(lp)
+            if len(a) >= 3:
+                out.append([[round(float(x), 2), round(float(y), 2)] for x, y in a])
+        return out or None
+    except Exception as e:
+        log(f"  警告：接触截面计算失败（{e}），回退投影外廓")
+        return None
+
+
+# ── 性能缓存 ──────────────────────────────────────────────
+_MESH_CACHE = {}       # path -> 原始网格（未旋转），省去重复解析（31MB STL 约 0.8s）
+_FOOTPRINT_CACHE = {}  # (path, orient, layer) -> 底面截面全套数据，预览/生成/检测共用
+_MESH_LOCKS = {}       # path -> Lock：同一文件并发加载只解析一次
+_FOOTPRINT_LOCKS = {}  # cache_key -> Lock：预热与预览/生成互不重复计算
+_LOCKS_GUARD = threading.Lock()
+_WARM_SEM = threading.Semaphore(1)  # 上传预热串行执行，避免批量上传抢占交互
+
+
+def _get_lock(dict_, key):
+    with _LOCKS_GUARD:
+        lk = dict_.get(key)
+        if lk is None:
+            lk = threading.Lock()
+            dict_[key] = lk
+        return lk
+
+
+def load_mesh_cached(inp):
+    """按路径缓存原始网格；朝向旋转走 copy，不污染缓存对象。
+    每键锁：上传预热与 model_info 并发时同一文件只解析一次。"""
+    key = str(inp)
+    m = _MESH_CACHE.get(key)
+    if m is None:
+        with _get_lock(_MESH_LOCKS, key):
+            m = _MESH_CACHE.get(key)
+            if m is None:
+                _MESH_CACHE.clear()
+                m = load_mesh(inp)
+                _MESH_CACHE[key] = m
+    return m
+
+
+def _union_all_parallel(polys):
+    """大输入并行并集：按质心 X 分桶（每个三角面恰好入一个桶，并集结合律
+    保证结果等价），线程池并行桶内并集（shapely 2.x GEOS 释放 GIL），
+    桶结果再并集。实测 7.1 万三角面 1.92s → 0.64s（2.99x，面积严格一致）。
+    小输入直接走原路径，避免线程池开销。"""
+    n = len(polys)
+    if n < 20000:
+        return unary_union(polys)
+    from concurrent.futures import ThreadPoolExecutor
+    import shapely
+    _cx = np.array([g.x for g in shapely.centroid(polys)])
+    order = np.argsort(_cx, kind='stable')
+    arr = np.asarray(polys)
+    buckets = np.array_split(order, 4)
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        parts = list(ex.map(lambda b: unary_union(arr[b]), buckets))
+    return unary_union(parts)
+
+
+def _warm_footprint(inp_path, orient='original', layer=0.2):
+    """上传后后台预热底面截面缓存（默认朝向+默认层高），用户预览/生成时直接命中"""
+    with _WARM_SEM:
+        try:
+            get_footprint(inp_path, orient, layer, log=lambda *a: None)
+        except Exception:
+            pass
+
+
+def get_footprint(inp_path, orient, layer, log=print):
+    """底面截面（网格加载+朝向+投影并集）共享缓存：预览/生成/检测共用。
+    命中时跳过网格解析与并集（71k 面约省 2.4s）。
+    每键锁 + 双重检查：上传预热线程计算期间，预览/生成等待并复用结果。"""
+    cache_key = (str(inp_path), orient, round(float(layer), 2))
+    cached = _FOOTPRINT_CACHE.get(cache_key)
+    if cached:
+        log("  [缓存] 复用底面截面，跳过网格解析与并集")
+        return cached
+    with _get_lock(_FOOTPRINT_LOCKS, cache_key):
+        cached = _FOOTPRINT_CACHE.get(cache_key)
+        if cached:
+            log("  [缓存] 复用底面截面，跳过网格解析与并集")
+            return cached
+        mesh = apply_orientation(load_mesh_cached(inp_path), orient)
+        # split 只算一次，平台高度与截面提取共用
+        try:
+            comps = mesh.split() or [mesh]
+        except Exception:
+            comps = [mesh]
+        plate_z = find_plate_z(mesh, layer, comps=comps)
+        slice_z = plate_z + layer * 0.5
+        polys, hole_polys = get_cross_section_polygons(mesh, slice_z, comps=comps)
+        if not polys:
+            raise RuntimeError("未找到截面，请调整薄膜厚度或朝向")
+        model_area = unary_union(polys)
+        ma_geoms = model_area.geoms if model_area.geom_type == 'MultiPolygon' else [model_area]
+        proj_coords = []
+        for g in ma_geoms:
+            region = [[[round(x, 2), round(y, 2)] for x, y in g.exterior.coords[:-1]]]
+            for interp in g.interiors:
+                region.append([[round(x, 2), round(y, 2)] for x, y in interp.coords[:-1]])
+            proj_coords.append(region)
+        model_ext = [[[round(x, 2), round(y, 2)] for x, y in g.exterior.coords[:-1]] for g in ma_geoms]
+        hole_coords = [[[round(x, 2), round(y, 2)] for x, y in h.coords[:-1]]
+                        for g in ma_geoms for h in g.interiors]
+        # 底面接触截面（manifold 水平切片，带绕向：CCW=外环、CW=孔）。
+        # 薄膜由投影（外边界）+ 接触截面（内边界）共同决定，见 generate_film / build_preview_section。
+        contact_loops = _contact_section_loops(mesh, plate_z, layer, log)
+        contact_region = None
+        contact_ext_polys = None
+        contact_holes = None
+        if contact_loops:
+            _exts, _holes = [], []
+            for lp in contact_loops:
+                a = np.asarray(lp, dtype=float)
+                if len(a) < 4:
+                    continue
+                # 闭合鞋带公式（np.roll 补上首尾闭合边；漏闭合边时大面积环可能误判符号）
+                an = np.roll(a, -1, axis=0)
+                sa = float(np.sum(a[:, 0] * an[:, 1] - an[:, 0] * a[:, 1]) * 0.5)
+                p = Polygon(a)
+                if not p.is_valid or p.area <= 1e-9:
+                    continue
+                (_exts if sa > 0 else _holes).append(p)
+            if _exts:
+                contact_ext_polys = _exts
+                contact_region = unary_union(_exts)
+                if _holes:
+                    contact_region = contact_region.difference(unary_union(_holes))
+                contact_holes = _holes
+        ext = mesh.extents
+        entry = {
+            'mesh': mesh,
+            'plate_z': plate_z,
+            'slice_z': slice_z,
+            'model_area': model_area,
+            'hole_polys': hole_polys,
+            'proj_coords': proj_coords,
+            'model_ext': model_ext,
+            'hole_coords': hole_coords,
+            'contact_loops': contact_loops,
+            'contact_region': contact_region,
+            'contact_ext_polys': contact_ext_polys,
+            'contact_holes': contact_holes,
+            'model_extents': [round(float(ext[0]), 1), round(float(ext[1]), 1), round(float(ext[2]), 1)],
+            'n_verts': len(mesh.vertices),
+            'n_faces': len(mesh.faces),
+        }
+        _FOOTPRINT_CACHE.clear()
+        _FOOTPRINT_CACHE[cache_key] = entry
+        return entry
+
+
+def build_preview_section(inp_path, orient, layer, outward, fill_holes=True, mode='hull', skip_small=0, skip_large=0, bed_w=0, bed_d=0, log=print):
+    """
+    首层预览（与 generate_film 同一底面口径，共享底面缓存）：
+    - 模型投影 = 切片高度底面 footprint（三角面投影并集，孔洞留空）
+    - 薄膜 = 实际薄膜区域（与 generate_film 同一逻辑：填充孔洞=整片覆盖，否则环形膜）
+    - 底面缓存命中时跳过网格解析与并集，秒出
+    """
+    from shapely.geometry import Polygon as ShpPolygon
+    fp = get_footprint(inp_path, orient, layer, log)
+    proj_coords = fp['proj_coords']
+    model_area = fp['model_area']
+    model_ext = fp['model_ext']
+    hole_coords = fp['hole_coords']
+    hole_polys = fp['hole_polys']
+    plate_z = fp['plate_z']
+    # 模型底层截面 = 底面接触实体切片（get_footprint 已计算；失败回退投影外廓）
+    if fp.get('contact_loops'):
+        model_ext = fp['contact_loops']
+
+    # 薄膜实际区域（快速：基于缓存的底面，与 generate_film 同一逻辑）
+    # 外扩边界由投影决定；内边界（首层占位）由底面接触截面决定，二者共同决定薄膜
+    ma_geoms = model_area.geoms if model_area.geom_type == 'MultiPolygon' else [model_area]
+    exteriors = [ShpPolygon(g.exterior.coords) for g in ma_geoms]
+    solid = unary_union(exteriors)
+    if mode == 'hull':
+        film_boundary = solid.convex_hull.buffer(outward, join_style=1)
+    else:
+        film_boundary = solid.buffer(outward, join_style=2, mitre_limit=5.0)
+    contact_ext = fp.get('contact_ext_polys')
+    contact_holes = fp.get('contact_holes')
+    if fill_holes:
+        # 填充孔洞（整片覆膜）：膜铺满整个底面投影（与实际输出一致）。
+        # 模型投影（全模型俯视图）与底层截面（底面接触面）仍然存在，只是与膜重叠，照常显示。
+        film_2d = film_boundary
+        # 跳过指定大小的孔洞（用接触截面真实孔洞；与 generate_film 一致）
+        holes_src = contact_holes if contact_holes is not None else hole_polys
+        skip = []
+        if skip_small and skip_small > 0:
+            skip += [h for h in holes_src if h.area < skip_small and h.intersects(film_2d)]
+        if skip_large and skip_large > 0:
+            skip += [h for h in holes_src if h.area > skip_large and h.intersects(film_2d)]
+        if skip:
+            film_2d = film_2d.difference(unary_union(skip))
+    else:
+        cut = unary_union(contact_ext) if contact_ext else solid
+        film_2d = film_boundary.difference(cut)
+    film_regions = []
+    if not film_2d.is_empty:
+        for g in (film_2d.geoms if film_2d.geom_type == 'MultiPolygon' else [film_2d]):
+            if g.area < 1.0:
+                continue
+            region = [[[round(x, 2), round(y, 2)] for x, y in g.exterior.coords[:-1]]]
+            for interp in g.interiors:
+                region.append([[round(x, 2), round(y, 2)] for x, y in interp.coords[:-1]])
+            film_regions.append(region)
+    # 薄膜总面积与覆膜总尺寸（XY 外包盒），用于耗材预估与平台适配检查
+    film_area = 0.0 if film_2d.is_empty else film_2d.area
+    fb = film_boundary.bounds  # 2D: (minx, miny, maxx, maxy)
+    film_w, film_d = fb[2] - fb[0], fb[3] - fb[1]
+    bed_warning = None
+    over = []
+    if bed_w > 0 and film_w > bed_w:
+        over.append(f"宽 {film_w:.1f}mm 超平台 {bed_w:.0f}mm")
+    if bed_d > 0 and film_d > bed_d:
+        over.append(f"深 {film_d:.1f}mm 超平台 {bed_d:.0f}mm")
+    if over:
+        bed_warning = "覆膜后超出打印平台：" + "，".join(over)
+    # 预览只返回"实际保留为孔"的孔洞：被膜填充的孔按薄膜展示；
+    # 勾选填充时被跳过（太小/太大）的孔、以及未勾选填充时的全部孔，才以孔图例显示。
+    # 孔洞源 = 底面接触截面的真实孔洞（接触截面失败时回退投影孔洞）
+    if contact_holes is not None:
+        holes_src = contact_holes
+        holes_all_coords = [[[round(x, 2), round(y, 2)] for x, y in h.exterior.coords[:-1]] for h in contact_holes]
+    else:
+        holes_src = hole_polys
+        holes_all_coords = hole_coords
+    if fill_holes:
+        holes_out = [holes_all_coords[i] for i, h in enumerate(holes_src)
+                     if (skip_small and skip_small > 0 and h.area < skip_small)
+                     or (skip_large and skip_large > 0 and h.area > skip_large)]
+    else:
+        holes_out = holes_all_coords
+    log(f"  平台 {plate_z:.2f}，投影 {len(proj_coords)} 块，薄膜 {len(film_regions)} 区域，{len(holes_out)} 孔洞保留（共检出 {len(holes_all_coords)}）")
+    return {
+        'model_projection': proj_coords,
+        'model_exterior': model_ext,
+        'film_regions': film_regions,
+        'holes': holes_out,
+        'film_area': round(film_area, 1),
+        'model_area': round(model_area.area, 3) if not model_area.is_empty else 0.0,
+        'layer': round(layer, 2),
+        'film_bounds': [round(film_w, 1), round(film_d, 1)],
+        'bed_warning': bed_warning,
+    }
+
+
+def get_model_info(inp):
+    """获取模型基本信息（精简版：只保留打印相关的实用数据）"""
+    mesh = load_mesh_cached(inp)
+    ext = mesh.extents
+    vol = abs(mesh.volume) if mesh.is_watertight else None
+    area = mesh.area
+    est_material = round(vol / 1000 * 1.24, 2) if vol else None
+    return {
+        'name': Path(inp).name,
+        # 尺寸/表面积自适应精度：<1mm 或 <0.01cm² 时保留 3 位小数，避免归一化单位模型显示为 0
+        'extents': [round(e, 3) if e < 1 else round(e, 1) for e in ext],
+        'volume_cm3': round(vol / 1000, 2) if vol else None,
+        'area_cm2': round(area / 100, 3) if area / 100 < 0.01 else round(area / 100, 1),
+        'watertight': mesh.is_watertight,
+        'est_material_g': est_material,
+    }
+
+
+# ═══════════════════════════════════════════════════════════
+# 输出文件名模板
+# ═══════════════════════════════════════════════════════════
+
+def _fmt_num(v):
+    """数字占位符格式化：去掉无意义尾零（0.10 -> 0.1，7.0 -> 7）"""
+    try:
+        return '%g' % float(v)
+    except Exception:
+        return str(v)
+
+
+def name_params_from_cfg(cfg):
+    """把当前参数折算成文件名占位符的值（拼图式命名用）"""
+    return {
+        'thickness': _fmt_num(cfg.get('thickness', 0.1)),
+        'outward': _fmt_num(cfg.get('outward', 7.0)),
+        'mode': '凸包' if cfg.get('mode', 'hull') == 'hull' else '沿边',
+        'holes': '填孔' if cfg.get('fill_holes', True) else '不填孔',
+        'union': '并集' if cfg.get('boolean_union', True) else '非并集',
+        'material': str(cfg.get('material') or 'PLA'),
+        'film': '膜' if cfg.get('add_film', True) else '转换',
+    }
+
+
+def render_out_name(stem, ext, tmpl='', orig_name='', params=None):
+    """按模板渲染输出文件名。占位符：{stem}=原文件名（无扩展名）、{name}=原始完整文件名、
+    {ext}=输出格式扩展名（不含点）、{EXT}=大写扩展名；params 提供参数占位符
+    （{thickness}/{outward}/{mode}/{holes}/{union}/{material}/{film}）。
+    留空/缺省 = {stem}_filled.{ext}。渲染后剥离路径分隔符与非法字符，防路径穿越。"""
+    tmpl = (tmpl or '').strip()
+    if not tmpl:
+        return f"{stem}_filled.{ext}"
+    out = (tmpl.replace('{stem}', stem)
+                        .replace('{name}', orig_name or stem)
+                        .replace('{ext}', ext)
+                        .replace('{EXT}', ext.upper()))
+    if params:
+        for k, v in params.items():
+            out = out.replace('{%s}' % k, str(v))
+    # 剥离路径分隔符与 Windows 非法文件名字符
+    for ch in '\\/:*?"<>|':
+        out = out.replace(ch, '_')
+    out = out.strip().lstrip('.') or f"{stem}_filled.{ext}"
+    if '.' not in out:
+        out += '.' + ext
+    return out
+
+
+# ═══════════════════════════════════════════════════════════
+# Web 应用
+# ═══════════════════════════════════════════════════════════
+
+class App:
+    def __init__(self):
+        self.log_q = queue.Queue()
+        self.busy = False
+        self.last_result = None  # {'ok': bool, 'msg': str}：最近一次任务结果，前端轮询一次性消费
+        self.cfg = {
+            'add_film': True,
+            'thickness': 0.1, 'outward': 7.0,
+            'mode': 'hull', 'fill_holes': True, 'boolean_union': True,
+            'skip_small': 0.0, 'skip_large': 0.0,
+            'orientation': 'original', 'output_fmt': 'stl',
+            'material': 'PLA',
+            'output_dir': '', 'out_name_fmt': '', 'bed_w': 0, 'bed_d': 0,
+            'memory': True, 'auto_open': True
+        }
+        self._load()
+
+    def _load(self):
+        try:
+            if SETTINGS_FILE.exists():
+                d = json.loads(SETTINGS_FILE.read_text(encoding='utf-8'))
+                self.cfg.update({k: d[k] for k in self.cfg if k in d})
+        except Exception:
+            pass
+
+    def _save(self):
+        try:
+            SETTINGS_FILE.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+        except Exception:
+            pass
+
+    def log(self, msg):
+        """写入日志队列，带时间戳"""
+        ts = time.strftime('%H:%M:%S')
+        self.log_q.put(f"[{ts}] {msg}")
+
+    # ── 单文件生成 ────────────────────────────────────────
+    def run(self, inp, out, cfg):
+        if self.busy:
+            return {"error": "busy"}
+        self.busy = True
+        # 与已保存配置合并（请求参数优先），缺键时回退默认值，避免 KeyError
+        merged = {**self.cfg, **{k: v for k, v in cfg.items() if k in self.cfg}}
+        threading.Thread(target=self._worker, args=(inp, out, merged), daemon=True).start()
+        return {"ok": True}
+
+    def _worker(self, inp, out, cfg):
+        try:
+            self.log(f"{'=' * 50}")
+            self.log(f"{'格式转换' if not cfg.get('add_film', True) else '生成'}：{Path(inp).name}")
+            if cfg.get('add_film', True):
+                generate_film(inp, out, cfg, log=self.log)
+            else:
+                convert_only(inp, out, cfg, log=self.log)
+            self.log("✅ 完成！")
+            self.last_result = {'ok': True, 'msg': f"生成完成：{Path(out).name}"}
+            if self.cfg.get('auto_open'):
+                import subprocess
+                subprocess.Popen(['explorer', str(Path(out).parent)])
+        except Exception as e:
+            self.log(f"❌ {e}")
+            self.last_result = {'ok': False, 'msg': f"生成失败：{e}"}
+        finally:
+            self.busy = False
+            if self.cfg.get('memory'):
+                self._save()
+
+    # ── 批量处理 ──────────────────────────────────────────
+    def run_batch(self, files, outdir, cfg):
+        """
+        files: list of {path, orientation} dicts
+        """
+        if self.busy:
+            return {"error": "busy"}
+        if not files:
+            return {"error": "no files"}
+        self.busy = True
+        merged = {**self.cfg, **{k: v for k, v in cfg.items() if k in self.cfg}}
+        threading.Thread(target=self._batch_worker, args=(files, outdir, merged), daemon=True).start()
+        return {"ok": True, "count": len(files)}
+
+    def _batch_worker(self, files, outdir, cfg):
+        ok_count = 0
+        fail_count = 0
+        try:
+            self.log(f"{'=' * 50}")
+            self.log(f"批量处理：{len(files)} 个文件")
+            os.makedirs(outdir, exist_ok=True)
+            for i, f in enumerate(files, 1):
+                name = Path(f['path']).name
+                stem = Path(f['path']).stem
+                file_cfg = {**cfg}
+                if 'orientation' in f:
+                    file_cfg['orientation'] = f['orientation']
+                # 单文件参数覆盖（前端已折算有效值，只合并已知键）
+                if f.get('params'):
+                    file_cfg.update({k: v for k, v in f['params'].items() if k in self.cfg})
+                fmt = file_cfg.get('output_fmt', 'stl')
+                # 单文件可覆盖输出目录（自定义参数 output_dir 非空时生效）
+                file_outdir = file_cfg.get('output_dir') or outdir
+                os.makedirs(file_outdir, exist_ok=True)
+                outpath = os.path.join(file_outdir, render_out_name(stem, fmt,
+                                                                    file_cfg.get('out_name_fmt', ''),
+                                                                    name,
+                                                                    name_params_from_cfg(file_cfg)))
+                self.log(f"[{i}/{len(files)}] {name}" + ("（自定义参数）" if f.get('params') else ""))
+                try:
+                    if file_cfg.get('add_film', True):
+                        generate_film(f['path'], outpath, file_cfg, log=self.log)
+                    else:
+                        convert_only(f['path'], outpath, file_cfg, log=self.log)
+                    ok_count += 1
+                except Exception as e:
+                    self.log(f"❌ {name}: {e}")
+                    fail_count += 1
+            self.log(f"{'=' * 50}")
+            self.log(f"✅ 批量完成：成功 {ok_count}，失败 {fail_count}")
+            self.last_result = {'ok': fail_count == 0,
+                                'msg': f"批量完成：成功 {ok_count} 个，失败 {fail_count} 个"}
+            if self.cfg.get('auto_open'):
+                import subprocess
+                subprocess.Popen(['explorer', outdir])
+        except Exception as e:
+            self.log(f"❌ 批量处理异常：{e}")
+            self.last_result = {'ok': False, 'msg': f"批量处理异常：{e}"}
+        finally:
+            self.busy = False
+            if self.cfg.get('memory'):
+                self._save()
+
+    # ── 模型信息（同步，快速） ────────────────────────────
+    def model_info(self, inp):
+        try:
+            return {"ok": True, "info": get_model_info(inp)}
+        except Exception as e:
+            # AssertionError 等异常 str(e) 为空，退回异常类名避免前端拿到空错误信息
+            return {"error": str(e) or type(e).__name__}
+
+    # ── 日志 & 状态 ───────────────────────────────────────
+    def get_logs(self):
+        logs = []
+        try:
+            while True:
+                logs.append(self.log_q.get_nowait())
+        except queue.Empty:
+            pass
+        return logs
+
+    def get_status(self):
+        # last_result 一次性消费：前端轮询到即清除，避免重复弹通知或页面重载后弹旧结果
+        r = self.last_result
+        self.last_result = None
+        return {"busy": self.busy, "config": self.cfg, "last_result": r}
+
+
+app = App()
+
+
+# ═══════════════════════════════════════════════════════════
+# 前端页面
+# ═══════════════════════════════════════════════════════════
+
+HTML_PAGE = r'''<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>FirstCoat — 首层附着膜生成器</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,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">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0f1117;--panel:#161b22;--border:#30363d;--text:#c9d1d9;--muted:#8b949e;--accent:#58a6ff;--film:#3fb68b;--btn:#238636;--danger:#f85149}
+body{font-family:'Segoe UI','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);padding:20px}
+.btn,.nm-chip,select,input,.file-item,.pm-gear{transition:background .15s,border-color .15s,color .15s}
+.btn:focus-visible,select:focus-visible,input:focus-visible,.nm-chip:focus-visible{outline:2px solid rgba(88,166,255,.5);outline-offset:1px}
+.container{max-width:1200px;margin:0 auto}
+h1{font-size:22px;color:#58a6ff;margin-bottom:16px}
+h1 span{color:#8b949e;font-size:13px;font-weight:normal;margin-left:8px}
+.layout{display:grid;grid-template-columns:minmax(430px,45%) minmax(380px,1fr);gap:16px;align-items:start}
+.col-left{min-width:0}
+.col-right{min-width:0;position:sticky;top:16px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.col-right{position:static}}
+.top-panel{position:absolute;right:0;top:50px;z-index:1000;background:#161b22;border:1px solid #30363d;border-radius:8px;padding:12px 14px;width:400px;max-width:92vw;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+#section_svg svg{max-height:400px}
+/* 批量汇总表：真实表格样式 */
+.sum-table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}
+.sum-table th,.sum-table td{border:1px solid #30363d;padding:7px 10px;text-align:center}
+.sum-table th{background:#2b5b8a;color:#fff;font-weight:600;white-space:nowrap}
+.sum-table td{background:#0d1117;color:#c9d1d9}
+.sum-table tbody tr:nth-child(even) td{background:#161b22}
+.sum-note{color:#8b949e;font-size:12px;line-height:1.7;margin:8px 0 0}
+.card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px;margin-bottom:12px}
+.card h2{font-size:13px;color:#8b949e;margin-bottom:10px;text-transform:uppercase;letter-spacing:1px}
+.drop{border:2px dashed #30363d;border-radius:8px;padding:20px;text-align:center;color:#8b949e;cursor:pointer;transition:.2s}
+.drop:hover,.drop.active{border-color:#58a6ff;color:#58a6ff;background:#0d1b2a}
+.file-list{margin-top:8px;max-height:320px;overflow-y:auto;overflow-x:hidden}
+.file-list::-webkit-scrollbar{width:10px}
+.file-list::-webkit-scrollbar-track{background:#0d1117;border-radius:5px}
+.file-list::-webkit-scrollbar-thumb{background:#484f58;border-radius:5px;border:2px solid #0d1117}
+.file-list::-webkit-scrollbar-thumb:hover{background:#8b949e}
+.file-list.collapsed{max-height:120px !important;overflow:hidden;position:relative}
+.file-list-resize{height:10px;cursor:ns-resize;background:#30363d;border-radius:5px;margin-top:6px;opacity:.55;user-select:none}
+.file-list-resize:hover{opacity:1;background:#58a6ff}
+.file-list.collapsed::after{content:'';position:absolute;bottom:0;left:0;right:0;height:40px;background:linear-gradient(transparent,#161b22)}
+.file-item{display:flex;align-items:center;gap:8px;padding:6px 10px;background:#0d1117;border:1px solid #30363d;border-radius:6px;margin-bottom:4px;font-size:13px;transition:background .15s,border-color .15s}
+.file-item:hover{background:#161b22;border-color:#484f58}
+.file-item .size{color:#484f58;font-size:12px;flex:0 0 auto;white-space:nowrap}
+.file-item .rm{cursor:pointer;color:#f85149;font-weight:bold;padding:2px 8px;font-size:16px;border-radius:4px}
+.file-item .rm:hover{background:rgba(248,81,73,.15)}
+.file-item select{background:#161b22;border:1px solid #30363d;color:#c9d1d9;padding:2px 6px;border-radius:4px;font-size:12px;width:auto;flex:0 0 auto}
+.file-item .pm-gear{cursor:pointer;color:#8b949e;border:1px solid #30363d;border-radius:4px;padding:2px 9px;font-size:13px;background:#161b22;flex:0 0 auto;user-select:none;transition:.15s}
+.file-item .pm-gear:hover{color:#58a6ff;border-color:#58a6ff}
+.file-item .pm-gear.on{color:#58a6ff;border-color:#58a6ff;background:rgba(88,166,255,.12)}
+.pm-inline{background:#0d1117;border:1px solid #58a6ff;border-radius:6px;padding:10px 12px;margin:4px 0 8px 0;font-size:13px}
+.pm-inline .pm-btns{display:flex;gap:8px;margin-top:10px;justify-content:flex-end}
+.nm-chip{display:inline-block;padding:3px 11px;border:1px solid #30363d;border-radius:999px;cursor:pointer;font-size:12px;margin:2px 5px 2px 0;background:#161b22;color:#c9d1d9;transition:.12s;user-select:none}
+.nm-chip:hover{border-color:#58a6ff;color:#58a6ff;background:rgba(88,166,255,.1)}
+.lg-item{cursor:pointer;display:inline-flex;align-items:center;gap:6px;user-select:none;background:#161b22;border:1px solid #30363d;border-radius:999px;padding:3px 11px;color:#c9d1d9;font-size:11px;transition:.15s}
+.lg-item:hover{border-color:#58a6ff}
+.lg-item.off{opacity:.35;pointer-events:none}
+.file-item .pm-sum{font-size:10px;color:#8b949e;white-space:nowrap;flex:0 0 auto}
+.file-item .name{flex:1 1 auto;min-width:0;color:#e6edf3;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-title{font-size:14px;color:#58a6ff;margin-bottom:12px;font-weight:500}
+.pm-btns{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}
+.sub-params{margin:4px 0 8px 14px;padding:6px 10px 8px 12px;border-left:2px solid #30363d;background:rgba(22,27,34,.45);border-radius:0 6px 6px 0}
+.sub-params .row{margin-bottom:6px}
+.sub-params .row:last-child{margin-bottom:0}
+.sub-label{font-size:11px;color:#8b949e;margin-bottom:4px;letter-spacing:.3px}
+input[type=text],input[type=number],select{background:#0d1117;border:1px solid #30363d;color:#c9d1d9;padding:6px 10px;border-radius:6px;font-size:13px;width:100%}
+input[type=number]{width:80px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.pgroup{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap}
+.pgroup .check{white-space:nowrap}
+.row label{font-size:13px;color:#8b949e;min-width:fit-content}
+.col{flex:1;min-width:120px}
+.btn{background:#238636;color:#fff;border:none;padding:8px 18px;border-radius:6px;cursor:pointer;font-size:14px;transition:.2s}
+.btn:hover{background:#2ea043}
+.btn.secondary{background:#21262d;border:1px solid #30363d;color:#c9d1d9}
+.btn.secondary:hover{background:#30363d}
+.btn:disabled{background:#21262d;color:#484f58;cursor:not-allowed}
+.check{display:flex;align-items:center;gap:6px;font-size:13px}
+.check input{accent-color:#238636}
+.radio{display:flex;gap:12px}
+.radio label{display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer}
+.radio input{accent-color:#238636}
+.log{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px;font-family:Consolas,monospace;font-size:12px;height:220px;overflow-y:auto;color:#8b949e;line-height:1.7}
+.log .ok{color:#3fb68b}
+.log .err{color:#f85149}
+.log .warn{color:#d29922}
+.log .info{color:#58a6ff}
+.log .time{color:#484f58}
+.progress{height:3px;background:#21262d;border-radius:2px;overflow:hidden;margin:8px 0;display:none}
+.progress.active{display:block}
+.progress::after{content:'';display:block;height:100%;width:30%;background:#58a6ff;border-radius:2px;animation:slide 1s infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(350%)}}
+.model-info{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px;font-size:12px;line-height:1.8;color:#8b949e;display:none}
+.model-info.show{display:block}
+.model-info b{color:#c9d1d9}
+.toast{position:fixed;top:20px;right:20px;background:#21262d;border:1px solid #30363d;border-radius:8px;padding:10px 16px;font-size:13px;color:#c9d1d9;z-index:999;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+.toast.ok{border-color:#238636}
+.toast.err{border-color:#f85149}
+/* 屏幕正中央的重要提示（校验拦截/错误/生成结果），比普通 toast 醒目得多 */
+#toast_center{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.92);background:#1c2128;border:1px solid #30363d;border-radius:12px;padding:16px 30px;font-size:16px;font-weight:600;color:#c9d1d9;z-index:10000;opacity:0;transition:opacity .22s,transform .22s;pointer-events:none;box-shadow:0 10px 40px rgba(0,0,0,.55);max-width:72vw;text-align:center;white-space:pre-wrap}
+#toast_center.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#toast_center.ok{border-color:#238636;box-shadow:0 10px 40px rgba(35,134,54,.28)}
+#toast_center.err{border-color:#f85149;box-shadow:0 10px 40px rgba(248,81,73,.28)}
+/* ── 输出目录选择器弹窗（参照 Windows 资源管理器布局：左树 + 右列表） ── */
+.fm-panel{background:#161b22;border:1px solid #30363d;border-radius:12px;width:780px;max-width:92vw;max-height:84vh;display:flex;flex-direction:column;box-shadow:0 16px 48px rgba(0,0,0,.55);animation:fm-pop .18s ease-out}
+.fm-body{display:flex;flex:1;min-height:0}
+.fm-tree{width:188px;flex:0 0 188px;border-right:1px solid #21262d;background:#0d1117;border-radius:8px 0 0 8px;overflow-y:auto;padding:8px 6px}
+.fm-tree::-webkit-scrollbar{width:8px}
+.fm-tree::-webkit-scrollbar-thumb{background:#30363d;border-radius:6px;border:2px solid #0d1117}
+.fm-tree-group{color:#8b949e;font-size:11px;padding:9px 8px 4px;font-weight:600;letter-spacing:.5px}
+.fm-tree-group:first-child{padding-top:2px}
+.fm-tree-item{display:flex;align-items:center;gap:7px;padding:5px 8px;border-radius:6px;cursor:pointer;font-size:12.5px;color:#c9d1d9;transition:.1s;border:1px solid transparent;user-select:none}
+.fm-tree-item:hover{background:#161b22}
+.fm-tree-item.active{background:rgba(31,111,235,.15);border-color:rgba(31,111,235,.5);color:#e6edf3}
+.fm-tree-item .fm-tname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-tree-item .fm-tmeta{margin-left:auto;color:#484f58;font-size:10px;flex:0 0 auto}
+.fm-main{flex:1;display:flex;flex-direction:column;min-width:0}
+@keyframes fm-pop{from{opacity:0;transform:scale(.97) translateY(6px)}to{opacity:1;transform:none}}
+.fm-titlebar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #21262d;background:linear-gradient(180deg,#1a2233,#161b22);border-radius:12px 12px 0 0}
+.fm-title{color:#e6edf3;font-size:14px;display:flex;align-items:center;gap:9px}
+.fm-title .fm-ico{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;background:rgba(31,111,235,.13);border:1px solid rgba(31,111,235,.35);border-radius:7px;font-size:14px}
+.fm-ibox{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.fm-close{cursor:pointer;color:#8b949e;font-size:15px;padding:4px 9px;border-radius:6px;transition:.12s}
+.fm-close:hover{background:#21262d;color:#e6edf3}
+.fm-crumbs{padding:9px 14px;border-bottom:1px solid #21262d;font-size:12px;display:flex;flex-wrap:wrap;align-items:center;gap:3px;min-height:36px}
+.fm-crumb{color:#58a6ff;cursor:pointer;padding:3px 10px;border-radius:999px;border:1px solid transparent;transition:.12s;user-select:none}
+.fm-crumb:hover{background:#1f2a3d;border-color:rgba(31,111,235,.35)}
+.fm-crumb.current{color:#e6edf3;cursor:default;background:#21262d;border-color:#30363d}
+.fm-crumb.current:hover{background:#21262d;border-color:#30363d}
+.fm-crumb-sep{color:#3d444d;font-size:11px}
+.fm-toolbar{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid #21262d;align-items:center}
+.fm-tbtn{padding:4px 11px;font-size:12px;border-radius:6px;background:transparent;border:1px solid #30363d;color:#c9d1d9;cursor:pointer;transition:.12s}
+.fm-tbtn:hover{background:#21262d;border-color:#8b949e}
+.fm-tbtn:disabled{opacity:.35;cursor:default;background:transparent;border-color:#30363d}
+.fm-hint{font-size:11px;color:#484f58}
+.fm-list{flex:1;overflow-y:auto;padding:6px;min-height:220px;background:#0d1117;border:1px solid #21262d;border-radius:8px;margin:10px 14px 0}
+.fm-list::-webkit-scrollbar{width:10px}
+.fm-list::-webkit-scrollbar-track{background:transparent}
+.fm-list::-webkit-scrollbar-thumb{background:#30363d;border-radius:6px;border:2px solid #0d1117}
+.fm-list::-webkit-scrollbar-thumb:hover{background:#484f58}
+.fm-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:7px;cursor:pointer;font-size:13px;transition:background .1s;border:1px solid transparent}
+.fm-row:hover{background:#161b22;border-color:#21262d}
+.fm-row.selected{background:rgba(31,111,235,.15);border-color:rgba(31,111,235,.55)}
+.fm-row .fm-name{color:#e6edf3;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-row .fm-meta{color:#484f58;font-size:11px;flex:0 0 auto}
+.fm-empty{color:#484f58;text-align:center;padding:36px;font-size:12px}
+.fm-pathrow{display:flex;gap:8px;padding:12px 16px 4px;align-items:center}
+.fm-pathrow label{font-size:12px;color:#8b949e;flex:0 0 auto}
+.fm-footer{display:flex;gap:8px;padding:10px 16px 14px;align-items:center}
+.fm-syslink{color:#58a6ff;font-size:12px;cursor:pointer;border-bottom:1px dashed transparent;transition:.12s}
+.fm-syslink:hover{border-bottom-color:#58a6ff}
+</style>
+</head>
+<body>
+<div class="container">
+<div style="position:relative">
+<img src="data:image/png;base64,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" alt="" style="height:30px;width:30px;border-radius:7px;vertical-align:middle;margin-right:9px"><h1>FirstCoat <span>v''' + VERSION + r''' — 首层附着膜生成器</span>
+  <span style="float:right;display:flex;gap:8px;padding-top:2px">
+    <button class="btn secondary" onclick="toggleTopPanel('mem')" style="padding:3px 12px;font-size:12px">⚙ 记忆&配置</button>
+    <button class="btn secondary" onclick="toggleTopPanel('log')" style="padding:3px 12px;font-size:12px">📋 日志</button>
+  </span>
+</h1>
+<div class="top-panel" id="top_mem_panel" style="display:none">
+  <div class="row">
+    <label class="check"><input type="checkbox" id="memory" checked>记忆模式（自动保存设置）</label>
+    <label class="check"><input type="checkbox" id="auto_open" checked>完成后打开目录</label>
+  </div>
+  <div class="row">
+    <button class="btn secondary" onclick="exportCfg()">导出配置...</button>
+    <button class="btn secondary" onclick="document.getElementById('importfile').click()">导入配置...</button>
+    <input type="file" id="importfile" accept=".json" style="display:none">
+  </div>
+</div>
+<div class="top-panel" id="top_log_panel" style="display:none">
+  <div style="display:flex;gap:6px;margin-bottom:6px;justify-content:flex-end">
+    <button class="btn secondary" style="padding:2px 10px;font-size:11px" onclick="exportLog()">导出</button>
+    <button class="btn secondary" style="padding:2px 10px;font-size:11px" onclick="document.getElementById('log').innerHTML=''">清空</button>
+  </div>
+  <div class="log" id="log"></div>
+</div>
+</div>
+
+<div class="layout">
+<!-- ═══ 左栏：参数设置 ═══ -->
+<div class="col-left">
+
+<!-- 文件区 -->
+<div class="card">
+  <h2>文件 <span id="file_count" style="color:#484f58;font-weight:normal"></span></h2>
+  <div class="drop" id="drop" onclick="document.getElementById('fileinput').click()">
+    拖入文件到此处，或点击选择<br>
+    <small style="color:#484f58">支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / STEP / IGES / DAE / OFF / BINVOX</small>
+    <input type="file" id="fileinput" accept=".stl,.3mf,.obj,.ply,.gltf,.glb,.step,.stp,.iges,.igs,.dae,.off,.binvox" multiple style="display:none">
+  </div>
+  <!-- 文件搜索（列表顶部） -->
+  <div class="row" id="file_search_bar" style="display:none;gap:6px;margin-top:8px">
+    <label class="check" style="flex:0 0 auto;white-space:nowrap"><input type="checkbox" id="check_all" checked onchange="toggleCheckAll()">全选</label>
+    <input type="text" id="file_search" placeholder="搜索文件名，回车跳转…" style="flex:1" onkeydown="if(event.key==='Enter')jumpToFile(1)">
+    <button class="btn secondary" style="padding:3px 10px;font-size:12px" onclick="jumpToFile(1)">下一个 ▾</button>
+    <button class="btn secondary" style="padding:3px 10px;font-size:12px" onclick="jumpToFile(-1)">上一个 ▴</button>
+  </div>
+  <!-- 文件列表（滑动窗口，可滚动） -->
+  <div class="file-list" id="filelist"></div>
+  <!-- 拖动调整列表高度 -->
+  <div class="file-list-resize" id="filelist_resize" title="拖动调整最多同时显示的文件数" style="display:none"></div>
+  <!-- 折叠按钮（列表下方居中） -->
+  <div id="collapse_bar2" style="display:none;text-align:center;margin-top:6px">
+    <button class="btn secondary" id="collapse_btn1" style="padding:3px 14px;font-size:12px" onclick="toggleFileList()">收起 ▲</button>
+  </div>
+</div>
+
+<!-- 批处理参数 -->
+<div class="card">
+  <h2>批处理参数</h2>
+  <div class="row">
+    <label>朝向</label>
+    <select id="batch_orient" style="width:auto;background:#0d1117;border:1px solid #30363d;color:#c9d1d9;padding:2px 6px;border-radius:4px;font-size:12px">
+      <option value="">不设置（保持各文件当前朝向）</option>
+      <option value="original">原始朝向</option>
+      <option value="flip_180">翻转180°</option>
+      <option value="rot_x_90">绕X 90°</option>
+      <option value="rot_x_-90">绕X -90°</option>
+      <option value="rot_y_90">绕Y 90°</option>
+      <option value="rot_y_-90">绕Y -90°</option>
+    </select>
+  </div>
+  <div class="row">
+    <label class="check"><input type="checkbox" id="add_film" checked>生成附着膜</label>
+    <small style="color:#484f58" id="film_hint">取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜</small>
+  </div>
+  <div id="film_params">
+  <div class="sub-params">
+    <div class="sub-label">薄膜参数</div>
+    <div class="row">
+      <span class="pgroup">
+        <label>厚度(mm)</label><input type="number" id="thickness" style="width:64px;flex:none" step="0.05" min="0.05" max="5" onchange="requestPreview()" value="0.1" title="薄膜厚度">
+      </span>
+      <span class="pgroup">
+        <label>外扩(mm)</label><input type="number" id="outward" style="width:64px;flex:none" step="1" min="0" max="50" onchange="requestPreview()">
+      </span>
+    </div>
+    <div class="row radio">
+      <label>轮廓模式</label>
+      <label><input type="radio" name="mode" value="hull" checked onchange="requestPreview()">凸包全覆盖</label>
+      <label><input type="radio" name="mode" value="edge" onchange="requestPreview()">沿边缘等距外扩</label>
+    </div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="fill_holes" checked onchange="toggleFillHoles()">填充孔洞</label>
+      <label class="check"><input type="checkbox" id="boolean_union" checked>布尔并集(单Body)</label>
+    </div>
+    <div class="sub-params" id="skip_params">
+      <div class="row">
+        <span class="pgroup">
+          <label class="check"><input type="checkbox" id="skip_small_en" onchange="requestPreview()">跳过小孔 &lt;</label>
+          <input type="number" id="skip_small" value="2" step="0.5" min="0" style="width:60px" onchange="requestPreview()">
+          <span style="color:#484f58;font-size:11px">mm²</span>
+        </span>
+        <span class="pgroup">
+          <label class="check"><input type="checkbox" id="skip_large_en" onchange="requestPreview()">跳过大孔 &gt;</label>
+          <input type="number" id="skip_large" value="0" step="10" min="0" style="width:60px" onchange="requestPreview()">
+          <span style="color:#484f58;font-size:11px">mm²</span>
+        </span>
+      </div>
+    </div>
+  </div>
+  </div><!-- /film_params -->
+  <div class="row">
+    <label>输出目录</label>
+    <div class="col"><input type="text" id="outdir" placeholder="输入输出目录，如 D:\输出"></div>
+    <button class="btn secondary" onclick="pickOutputDir()">浏览...</button>
+  </div>
+  <div class="row">
+    <label>文件名格式</label>
+    <div class="col"><input type="text" id="outname_fmt" placeholder="留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接" spellcheck="false" oninput="nmPreview()"></div>
+    <button class="btn secondary" id="nm_toggle_btn" onclick="toggleNameBuilder()">🧩 拼名称</button>
+  </div>
+  <div id="name_builder" style="display:none;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 12px;margin:-2px 0 10px">
+    <div style="font-size:12px;color:#8b949e;margin-bottom:6px">点下面的词块往右拼，拼成你想要的文件名格式：</div>
+    <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">名称</span><span class="nm-chips" id="nm_g1"></span></div>
+    <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">参数</span><span class="nm-chips" id="nm_g2"></span></div>
+    <div style="margin-bottom:8px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">符号</span><span class="nm-chips" id="nm_g3"></span></div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="nmUndo()">撤销</button>
+      <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="nmClear()">清空</button>
+      <span id="nm_preview" style="font-size:12px;color:#3fb68b;font-family:Consolas,monospace"></span>
+    </div>
+  </div>
+  <div class="row">
+    <label>格式</label>
+    <select id="outfmt" style="width:auto">
+      <option value="stl" selected>STL</option>
+      <option value="3mf">3MF</option>
+      <option value="obj">OBJ</option>
+      <option value="ply">PLY</option>
+      <option value="gltf">GLTF</option>
+      <option value="off">OFF</option>
+      <option value="dae">DAE</option>
+    </select>
+    <label style="margin-left:12px">平台(mm)</label>
+    <input type="number" id="bed_w" placeholder="宽" min="0" step="10" style="width:64px" title="打印平台宽度，留空不检查">
+    <input type="number" id="bed_d" placeholder="深" min="0" step="10" style="width:64px" title="打印平台深度，留空不检查">
+    <span style="font-size:11px;color:#484f58">留空不检查</span>
+  </div>
+  <div class="row" style="margin-top:4px;justify-content:flex-end">
+    <button class="btn" onclick="applyBatchParams()" style="padding:5px 16px;font-size:13px">应用到勾选文件</button>
+  </div>
+</div>
+
+</div><!-- /col-left -->
+
+<!-- ═══ 右栏：预览 + 生成 + 输出 ═══ -->
+<div class="col-right">
+
+<!-- 首层预览（整合模型信息） -->
+<div class="card" id="section_card">
+  <h2 style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">首层预览
+    <select id="material_sel" onchange="onMaterialChange()" title="耗材材质（影响重量预估）"
+      style="width:auto;font-size:12px;font-weight:normal;text-transform:none;background:#161b22;color:#c9d1d9;border:1px solid #30363d;border-radius:4px;padding:1px 4px">
+      <option value="PLA">PLA · 1.24 g/cm³</option>
+      <option value="ABS">ABS · 1.04 g/cm³</option>
+      <option value="PETG">PETG · 1.27 g/cm³</option>
+      <option value="TPU">TPU · 1.21 g/cm³</option>
+      <option value="PA">尼龙 PA · 1.14 g/cm³</option>
+      <option value="PC">PC · 1.20 g/cm³</option>
+      <option value="PP">PP · 0.90 g/cm³</option>
+      <option value="CUSTOM">自定义耗材…</option>
+    </select>
+    <span id="custom_density_wrap" style="display:none;align-items:center;gap:4px;margin-left:2px;text-transform:none">
+      <input type="number" id="custom_density" value="1.24" step="0.01" min="0.5" max="3"
+        style="width:62px;padding:1px 4px;font-size:12px;background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:4px"
+        onchange="onMaterialChange()" oninput="onMaterialChange()">
+      <span style="font-size:12px;color:#8b949e">g/cm³</span>
+    </span>
+  </h2>
+  <div class="model-info show" id="modelinfo" style="display:block;margin-bottom:8px">选择文件后自动显示</div>
+  <div id="preview_param_hint" style="margin-bottom:6px"></div>
+  <div id="section_progress" style="display:none;margin-bottom:8px">
+    <div style="font-size:12px;color:#8b949e;margin-bottom:4px">正在计算投影截面，请稍候...</div>
+    <div class="progress active" style="display:block"></div>
+  </div>
+  <div style="position:relative">
+    <button class="btn secondary" style="position:absolute;top:6px;right:6px;z-index:5;padding:2px 10px;font-size:11px" onclick="openZoom()" title="放大查看首层预览二维图">⛶ 展开</button>
+    <div id="section_svg" style="width:100%;min-height:120px;max-height:420px;background:#0d1117;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center">
+      <span style="color:#484f58;font-size:13px">选择文件后自动显示</span>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+    <label class="lg-item" id="lg_item_projection" title="点击勾选/取消该图层显示"><input type="checkbox" checked onchange="toggleLayer('projection',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#274568;border:1px solid #58a6ff;border-radius:2px"></span> 模型投影</label>
+    <label class="lg-item" id="lg_item_film" title="覆膜区域：含被填充的孔"><input type="checkbox" checked onchange="toggleLayer('film',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#1f4b40;border:1px solid #3fb68b;border-radius:2px"></span> 薄膜</label>
+    <label class="lg-item" id="lg_item_exterior" title="点击勾选/取消该图层显示"><input type="checkbox" checked onchange="toggleLayer('exterior',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#1e3a5c;border:1px solid #58a6ff;border-radius:2px"></span> 底层截面</label>
+    <label class="lg-item" id="lg_item_holes" title="保留未覆膜的孔"><input type="checkbox" checked onchange="toggleLayer('holes',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#423365;border:1px solid #a371f7;border-radius:2px"></span> 孔洞</label>
+  </div>
+  <div id="section_extra"></div>
+</div>
+
+<!-- 操作按钮（右栏最底部） -->
+<div class="card">
+  <button class="btn" id="btnRun" onclick="doRun()" style="width:100%;margin-bottom:8px;padding:10px 18px;font-size:15px">🚀 开始生成</button>
+  <div style="display:flex;gap:8px">
+
+    <button class="btn secondary" id="btnSummary" onclick="generateBatchSummary()" style="flex:1;padding:7px 10px">📊 批量汇总表</button>
+  </div>
+  <div class="progress" id="progress"></div>
+</div>
+
+</div><!-- /col-right -->
+</div><!-- /layout -->
+</div>
+
+<!-- 导出预览弹窗（汇总表/日志：先临时展示，需要才下载） -->
+<div id="export_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9998;align-items:center;justify-content:center">
+  <div style="background:#161b22;border:1px solid #30363d;border-radius:8px;max-width:80vw;max-height:80vh;display:flex;flex-direction:column;padding:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <strong id="export_title" style="color:#58a6ff">导出预览</strong>
+      <span>
+        <button class="btn secondary" style="padding:2px 10px;font-size:12px" onclick="downloadExport()">下载</button>
+        <button class="btn secondary" style="padding:2px 10px;font-size:12px" onclick="closeExport()">关闭</button>
+      </span>
+    </div>
+    <pre id="export_content" style="flex:1;overflow:auto;background:#0d1117;border-radius:6px;padding:10px;font-size:12px;color:#c9d1d9;white-space:pre-wrap;word-break:break-all;max-height:60vh"></pre>
+  </div>
+</div>
+
+<!-- 输出目录选择器（页面内弹窗，样式跟随主题；替代系统对话框） -->
+<div id="folder_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9998;align-items:center;justify-content:center">
+  <div class="fm-panel">
+    <div class="fm-titlebar">
+      <span class="fm-title"><span class="fm-ico"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8 3.79289L5.93934 5.85355C5.84557 5.94732 5.71839 6 5.58579 6H1V4.5ZM1 7V11.5C1 12.8807 2.11929 14 3.5 14H12.5C13.8807 14 15 12.8807 15 11.5V6.5C15 5.11929 13.8807 4 12.5 4H9.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H1Z" fill="#f2b950"/></svg></span>选择输出目录</span>
+      <span class="fm-close" onclick="closeFolderModal()">✕</span>
+    </div>
+    <div class="fm-body">
+      <div class="fm-tree" id="fm_tree"></div>
+      <div class="fm-main">
+        <div class="fm-crumbs" id="fm_crumbs"></div>
+        <div class="fm-toolbar">
+          <button id="fm_up" class="fm-tbtn" onclick="fmUp()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M8.00001 14C7.58579 14 7.25001 13.6642 7.25001 13.25V4.46302L4.30894 7.75009C4.03274 8.05878 3.5586 8.08512 3.24991 7.80893C2.94122 7.53273 2.91488 7.05859 3.19108 6.7499L7.44107 1.9999C7.58335 1.84089 7.78663 1.75 8 1.75C8.21338 1.75 8.41666 1.84089 8.55894 1.9999L12.8089 6.7499C13.0851 7.05859 13.0588 7.53273 12.7501 7.80893C12.4414 8.08512 11.9673 8.05878 11.6911 7.75009L8.75001 4.46302V13.25C8.75001 13.6642 8.41422 14 8.00001 14Z" fill="currentColor"/></svg></span>上级</button>
+          <button class="fm-tbtn" onclick="fmGoTop()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M3.50098 2C2.67255 2 2.00098 2.67157 2.00098 3.5V10.4971C2.00098 11.3256 2.67255 11.9971 3.50098 11.9971H6.00012V13H4.49573C4.21959 13 3.99573 13.2239 3.99573 13.5C3.99573 13.7761 4.21959 14 4.49573 14H11.5001C11.7763 14 12.0001 13.7761 12.0001 13.5C12.0001 13.2239 11.7763 13 11.5001 13H10.0001V11.9971H12.501C13.3294 11.9971 14.001 11.3256 14.001 10.4971V3.5C14.001 2.67157 13.3294 2 12.501 2H3.50098ZM9.00012 11.9971V13H7.00012V11.9971H9.00012Z" fill="#58a6ff"/></svg></span>此电脑</button>
+          <button class="fm-tbtn" onclick="fmRefresh()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M3.5 8C3.5 5.51472 5.51472 3.5 8 3.5C9.33213 3.5 10.5296 4.07854 11.3543 5H9.75C9.33579 5 9 5.33579 9 5.75C9 6.16421 9.33579 6.5 9.75 6.5H12.75C13.1642 6.5 13.5 6.16421 13.5 5.75V2.75C13.5 2.33579 13.1642 2 12.75 2C12.3358 2 12 2.33579 12 2.75V3.52793C10.9389 2.57829 9.53718 2 8 2C4.68629 2 2 4.68629 2 8C2 11.3137 4.68629 14 8 14C11.0248 14 13.5257 11.7624 13.9399 8.85192C13.9982 8.44184 13.7131 8.0621 13.303 8.00374C12.8929 7.94538 12.5132 8.23052 12.4548 8.6406C12.1444 10.8222 10.2675 12.5 8 12.5C5.51472 12.5 3.5 10.4853 3.5 8Z" fill="currentColor"/></svg></span>刷新</button>
+          <button class="fm-tbtn" onclick="fmMkdir()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8 3.79289L5.93934 5.85355C5.84557 5.94732 5.71839 6 5.58579 6H1V4.5ZM1 7V11.5C1 12.8807 2.11929 14 3.5 14H6.59971C6.21628 13.2499 6 12.4002 6 11.5C6 8.46243 8.46243 6 11.5 6C12.8296 6 14.0491 6.47182 15 7.25716V6.5C15 5.11929 13.8807 4 12.5 4H9.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H1ZM16 11.5C16 13.9853 13.9853 16 11.5 16C9.01472 16 7 13.9853 7 11.5C7 9.01472 9.01472 7 11.5 7C13.9853 7 16 9.01472 16 11.5ZM12 9.5C12 9.22386 11.7761 9 11.5 9C11.2239 9 11 9.22386 11 9.5V11H9.5C9.22386 11 9 11.2239 9 11.5C9 11.7761 9.22386 12 9.5 12H11V13.5C11 13.7761 11.2239 14 11.5 14C11.7761 14 12 13.7761 12 13.5V12H13.5C13.7761 12 14 11.7761 14 11.5C14 11.2239 13.7761 11 13.5 11H12V9.5Z" fill="currentColor"/></svg></span>新建文件夹</button>
+          <span style="flex:1"></span>
+          <span class="fm-hint">双击进入 · 回车选定</span>
+        </div>
+        <div class="fm-list" id="fm_list"></div>
+      </div>
+    </div>
+    <div class="fm-pathrow">
+      <label>路径</label>
+      <input type="text" id="fm_path" placeholder="可直接输入路径，如 D:\\输出" onkeydown="if(event.key==='Enter')fmConfirm()">
+    </div>
+    <div class="fm-footer">
+      <span style="font-size:11px;color:#484f58" id="fm_selected_hint"></span>
+      <span style="flex:1"></span>
+      <span class="fm-syslink" onclick="pickOutputDirSystem()">使用系统对话框…</span>
+      <button class="btn secondary" style="padding:6px 14px" onclick="closeFolderModal()">取消</button>
+      <button class="btn" style="padding:6px 16px" onclick="fmConfirm()">选择此文件夹</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+<div id="toast_center"></div>
+
+<!-- 首层预览放大层：缩放 + 拖拽平移 -->
+<div id="zoom_overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.78);z-index:1000;align-items:center;justify-content:center" onclick="if(event.target===this)closeZoom()">
+  <div style="position:relative;width:70vw;height:80vh;background:#0d1117;border:1px solid #30363d;border-radius:10px;overflow:hidden">
+    <div style="position:absolute;top:8px;right:12px;z-index:2;display:flex;gap:6px">
+      <button class="btn secondary" onclick="zoomStep(1.25)" title="放大">＋</button>
+      <button class="btn secondary" onclick="zoomStep(0.8)" title="缩小">－</button>
+      <button class="btn secondary" onclick="zoomReset()">复位</button>
+      <button class="btn secondary" onclick="closeZoom()">✕ 关闭</button>
+    </div>
+    <div style="position:absolute;bottom:8px;left:12px;font-size:11px;color:#484f58;z-index:2">滚轮缩放 · 按住拖拽平移</div>
+    <div id="zoom_svg" style="width:100%;height:100%;cursor:grab;transform-origin:center center"
+      onmousedown="zoomStart(event)" onwheel="zoomWheel(event)"></div>
+  </div>
+</div>
+
+<!-- 单文件/批量参数弹窗：初始值取当前全局参数（单文件模式取该文件已有定制） -->
+<!-- 居中参数弹窗已移除：单文件参数改为行内下拉（toggleParamPanel） -->
+
+
+<script>
+// 全局错误捕获：显示在页面上方便调试
+window.onerror = function(msg, url, line, col, err) {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;bottom:10px;left:10px;background:#f85149;color:#fff;padding:8px 14px;border-radius:6px;font-size:12px;z-index:9999;max-width:600px';
+    el.textContent = `JS Error: ${msg} (line ${line})`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 8000);
+    return false;
+};
+
+// ═══════════════════════════════════════════════════════════
+// 附着膜开关：折叠/展开膜参数区（不生成覆膜时膜参数无意义）
+// ═══════════════════════════════════════════════════════════
+document.getElementById('add_film').onchange = function() {
+    const on = this.checked;
+    document.getElementById('film_params').style.display = on ? '' : 'none';
+    document.getElementById('film_hint').textContent = on ? '' : '取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜';
+};
+
+// ═══════════════════════════════════════════════════════════
+// 全局状态
+// ═══════════════════════════════════════════════════════════
+let fileQueue = [];  // [{file, serverPath, name, size, orientation}]
+const VALID_EXTS = ['.stl','.3mf','.obj','.ply','.gltf','.glb','.step','.stp','.iges','.igs','.dae','.off','.binvox'];
+
+// ═══════════════════════════════════════════════════════════
+// Toast 通知
+// ═══════════════════════════════════════════════════════════
+let _toastTimer = null, _toastCTimer = null;
+// 校验拦截/错误（type='err'）与重要结果（center=true）显示在屏幕正中央，醒目不打断；
+// 普通过程信息仍走右上角小条
+function toast(msg, type='', center=false) {
+    if (center || type === 'err') {
+        const t = document.getElementById('toast_center');
+        t.textContent = msg;
+        t.className = 'show ' + type;
+        clearTimeout(_toastCTimer);
+        _toastCTimer = setTimeout(() => t.className = '', 4000);
+    } else {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.className = 'toast show ' + type;
+        clearTimeout(_toastTimer);
+        _toastTimer = setTimeout(() => t.className = 'toast', 3000);
+    }
+}
+
+// ═══════════════════════════════════════════════════════════
+// 文件管理
+// ═══════════════════════════════════════════════════════════
+const drop = document.getElementById('drop');
+const fi = document.getElementById('fileinput');
+
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('active'); };
+drop.ondragleave = () => drop.classList.remove('active');
+drop.ondrop = e => {
+    e.preventDefault();
+    drop.classList.remove('active');
+    addFiles(Array.from(e.dataTransfer.files));
+};
+fi.onchange = () => { addFiles(Array.from(fi.files)); fi.value = ''; };
+
+function addFiles(files) {
+    files.forEach(f => {
+        const ext = '.' + f.name.split('.').pop().toLowerCase();
+        if (!VALID_EXTS.includes(ext)) {
+            toast('不支持的格式: ' + f.name, 'err');
+            return;
+        }
+        fileQueue.push({ file: f, serverPath: null, name: f.name, size: f.size, orientation: '' });
+    });
+    renderFileList();
+    uploadPending();
+}
+
+function removeFile(idx) {
+    const f = fileQueue[idx];
+    fileQueue.splice(idx, 1);
+    // 清理该文件的预览缓存
+    if (f && f.serverPath) {
+        Object.keys(_previewCache).forEach(k => { if (k.startsWith(f.serverPath + '|')) delete _previewCache[k]; });
+    }
+    renderFileList();
+}
+
+function setFileOrientation(idx, val) {
+    fileQueue[idx].orientation = val;
+    if (idx === selectedFileIdx) requestPreview();
+}
+
+async function uploadPending() {
+    let uploaded = 0;
+    for (let i = 0; i < fileQueue.length; i++) {
+        const f = fileQueue[i];
+        if (f.serverPath) continue;
+        try {
+            const r = await fetch('/api/upload', {
+                method: 'POST',
+                headers: { 'X-Filename': encodeURIComponent(f.name) },
+                body: f.file
+            });
+            const d = await r.json();
+            if (d.error) { toast('上传失败: ' + d.error, 'err'); continue; }
+            f.serverPath = d.path;
+            uploaded++;
+            // 上传后立即预取模型信息（缓存，点击时秒显）
+            fetchModelInfo(f);
+            if (i === 0) selectFile(0);
+        } catch (e) {
+            toast('上传错误: ' + e.message, 'err');
+        }
+    }
+    if (uploaded) toast(`已上传 ${uploaded} 个文件`, 'ok');
+    renderFileList();
+}
+
+async function fetchModelInfo(f) {
+    try {
+        const r = await fetch('/api/model_info', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ input: f.serverPath })
+        });
+        const d = await r.json();
+        if (!d.error) f.info = d.info;
+        // 如果当前选中的是这个文件，立即刷新显示
+        if (fileQueue[selectedFileIdx] === f) displayModelInfo(f.info);
+    } catch (e) {}
+}
+
+let selectedFileIdx = -1;
+let fileListCollapsed = false;
+
+function toggleFileList() {
+    fileListCollapsed = !fileListCollapsed;
+    const collapsed = fileListCollapsed;
+    const fl = document.getElementById('filelist');
+    // 折叠时不隐藏，只限制高度显示前3个文件；展开时清除拖动设置的高度
+    fl.classList.toggle('collapsed', collapsed);
+    if (!collapsed) fl.style.maxHeight = '';
+    // 折叠/展开时按钮都保持可见（修复：折叠后按钮消失无法再展开）
+    document.getElementById('collapse_bar2').style.display = (fileQueue.length > 0) ? '' : 'none';
+    // 按钮文字和颜色同步
+    const txt = collapsed ? '展开全部 ▼' : '收起 ▲';
+    const btn1 = document.getElementById('collapse_btn1');
+    btn1.textContent = txt;
+    // 折叠状态：展开按钮标黄色
+    btn1.style.background = collapsed ? '#d29922' : '';
+    btn1.style.color = collapsed ? '#000' : '';
+    btn1.style.borderColor = collapsed ? '#d29922' : '';
+    const btn2 = document.getElementById('collapse_bar2').querySelector('button');
+    if (btn2) {
+        btn2.textContent = txt;
+        btn2.style.background = collapsed ? '#d29922' : '';
+        btn2.style.color = collapsed ? '#000' : '';
+        btn2.style.borderColor = collapsed ? '#d29922' : '';
+    }
+}
+
+function toggleCheckAll() {
+    const checked = document.getElementById('check_all').checked;
+    document.querySelectorAll('.file-check').forEach((cb, i) => { cb.checked = checked; if (fileQueue[i]) fileQueue[i].checked = checked; });
+}
+
+function applyBatchOrient() {
+    const orient = document.getElementById('batch_orient').value;
+    let count = 0;
+    document.querySelectorAll('.file-check').forEach((cb, i) => {
+        if (cb.checked && fileQueue[i]) {
+            fileQueue[i].orientation = orient;
+            count++;
+        }
+    });
+    renderFileList();
+    toast(`已对 ${count} 个文件应用朝向`, 'ok');
+}
+
+// ═══ 单文件/批量参数覆盖 ═══
+let _openParamIdx = -1;
+let _paramMaxHSaved = null;  // 展开自定义设置前文件列表容器的高度（折叠时恢复）
+let _paramScrollSaved = null;  // 展开前文件列表的滚动位置（折叠时恢复）
+
+// 全局参数原始值（含跳过开关与原始阈值，供弹窗回填）
+function getGlobalParams() {
+    return {
+        add_film: document.getElementById('add_film').checked,
+        thickness: parseFloat(document.getElementById('thickness').value) || 0.1,
+        outward: parseFloat(document.getElementById('outward').value) || 7,
+        mode: (document.querySelector('input[name=mode]:checked') || {}).value || 'hull',
+        fill_holes: document.getElementById('fill_holes').checked,
+        boolean_union: document.getElementById('boolean_union').checked,
+        skip_small_en: document.getElementById('skip_small_en').checked,
+        skip_small: parseFloat(document.getElementById('skip_small').value) || 0,
+        skip_large_en: document.getElementById('skip_large_en').checked,
+        skip_large: parseFloat(document.getElementById('skip_large').value) || 0,
+        output_dir: document.getElementById('outdir').value.trim(),
+        output_fmt: document.getElementById('outfmt').value,
+    };
+}
+
+// 文件实际生效参数：全局参数 + 文件覆盖（跳过项按开关折算有效值），形状与 getCfg() 一致
+function effRunCfg(f) {
+    const cfg = getCfg();
+    if (f && f.params) {
+        const p = f.params;
+        Object.assign(cfg, {
+            add_film: p.add_film, thickness: p.thickness,
+            outward: p.outward,
+            mode: p.mode, fill_holes: p.fill_holes,
+            boolean_union: p.boolean_union,
+            skip_small: p.skip_small_en ? p.skip_small : 0,
+            skip_large: p.skip_large_en ? p.skip_large : 0,
+            output_fmt: p.output_fmt,
+            out_name_fmt: p.out_name_fmt,
+        });
+    }
+    return cfg;
+}
+
+// 预览区提示：当前文件是否使用自定义参数
+function updateParamHint(f) {
+    const el = document.getElementById('preview_param_hint');
+    if (el) el.innerHTML = (f && f.params)
+        ? '<span style="font-size:12px;color:#58a6ff">⚙ 此文件使用自定义参数（预览按该文件参数渲染）</span>'
+        : '';
+}
+
+// 批处理参数 → 应用到勾选文件
+function applyBatchParams() {
+    const p = getGlobalParams();
+    const orient = document.getElementById('batch_orient').value;
+    let count = 0;
+    document.querySelectorAll('.file-check').forEach((cb, i) => {
+        if (cb.checked && fileQueue[i]) {
+            fileQueue[i].params = Object.assign({}, p);
+            if (orient) fileQueue[i].orientation = orient;
+            count++;
+        }
+    });
+    if (!count) { toast('请先勾选要应用的文件', 'err'); return; }
+    toast(`已对 ${count} 个文件应用批处理参数` + (orient ? '（含朝向）' : ''), 'ok');
+    renderFileList();
+    requestPreview();
+}
+
+// 文件搜索：跳转下一个/上一个匹配项并选中
+let _searchIdx = 0;
+function jumpToFile(dir) {
+    const q = document.getElementById('file_search').value.trim().toLowerCase();
+    if (!q) { toast('请输入文件名关键字', 'err'); return; }
+    const names = fileQueue.map(f => f.name.toLowerCase());
+    if (!names.some(n => n.includes(q))) { toast('没有匹配的文件', 'err'); return; }
+    const n = fileQueue.length;
+    let idx = _searchIdx;
+    const total = names.filter(nn => nn.includes(q)).length;
+    for (let k = 0; k < n; k++) {
+        idx = (idx + dir + n) % n;
+        if (names[idx].includes(q)) {
+            _searchIdx = idx;
+            selectFile(idx);
+            const row = document.querySelectorAll('.file-item')[idx];
+            if (row) {
+                row.scrollIntoView({block: 'nearest'});
+                row.style.borderColor = '#d29922';
+                setTimeout(() => { row.style.borderColor = ''; }, 1200);
+            }
+            const rank = names.slice(0, idx + 1).filter(nn => nn.includes(q)).length;
+            toast(`匹配 ${rank}/${total}：${fileQueue[idx].name}`, 'ok');
+            return;
+        }
+    }
+}
+
+// 顶部按钮展开面板（记忆&配置 / 日志），同时只展开一个
+function toggleTopPanel(name) {
+    const map = {mem: 'top_mem_panel', log: 'top_log_panel'};
+    for (const k in map) {
+        const p = document.getElementById(map[k]);
+        if (k === name) p.style.display = (p.style.display === 'none') ? 'block' : 'none';
+        else p.style.display = 'none';
+    }
+    if (name === 'log' && document.getElementById('top_log_panel').style.display === 'block') pollLogs();
+}
+
+// 拖动列表底部手柄调整高度
+(function () {
+    const h = document.getElementById('filelist_resize');
+    h.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        const fl = document.getElementById('filelist');
+        const startY = e.clientY, startH = fl.offsetHeight;
+        fl.classList.remove('collapsed');
+        function mm(ev) { fl.style.maxHeight = Math.max(60, startH + ev.clientY - startY) + 'px'; }
+        function mu() { document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); }
+        document.addEventListener('mousemove', mm);
+        document.addEventListener('mouseup', mu);
+    });
+})();
+
+// 行内参数摘要小字：显示该文件实际生效参数
+function paramSummary(f) {
+    const c = effRunCfg(f);
+    return `${c.thickness}mm · 外扩${c.outward}mm · ${c.fill_holes ? '填充孔' : '不填充'} · ${c.mode === 'hull' ? '凸包' : '边缘'}${c.add_film ? '' : ' · 仅转换'}`;
+}
+
+// 单文件参数：行内下拉面板（改参即时生效，预览实时更新）
+function toggleParamPanel(idx) {
+    if (_openParamIdx === idx) { closeParamPanel(); return; }
+    closeParamPanel();
+    _openParamIdx = idx;
+    const f = fileQueue[idx];
+    if (!f) return;
+    const c = effRunCfg(f);
+    const rows = document.querySelectorAll('.file-item');
+    const div = document.createElement('div');
+    div.id = 'open_param_panel';
+    div.className = 'pm-inline';
+    div.onclick = function(e) { e.stopPropagation(); };
+    div.innerHTML = `
+      <div class="row">
+        <label>朝向</label>
+        <select id="fp_orientation" style="width:auto" onchange="liveFileParam()">
+          <option value="">默认朝向</option>
+          <option value="original">原始朝向</option>
+          <option value="flip_180">翻转180°</option>
+          <option value="rot_x_90">绕X 90°</option>
+          <option value="rot_x_-90">绕X -90°</option>
+          <option value="rot_y_90">绕Y 90°</option>
+          <option value="rot_y_-90">绕Y -90°</option>
+        </select>
+      </div>
+      <div class="row"><label class="check"><input type="checkbox" id="fp_add_film" ${c.add_film ? 'checked' : ''} onchange="toggleFpFilm();liveFileParam()">生成附着膜</label></div>
+      <div class="sub-params" id="fp_film_params" style="${c.add_film ? '' : 'display:none'}">
+        <div class="sub-label">薄膜参数</div>
+        <div class="row">
+          <span class="pgroup">
+            <label>厚度</label><input type="number" id="fp_thickness" style="width:64px" step="0.05" min="0.05" max="5" value="${c.thickness}" onchange="liveFileParam()">
+          </span>
+          <span class="pgroup">
+            <label>外扩</label><input type="number" id="fp_outward" style="width:64px" step="1" min="0" max="50" value="${c.outward}" onchange="liveFileParam()">
+          </span>
+        </div>
+        <div class="row radio">
+          <label>轮廓模式</label>
+          <label><input type="radio" name="fp_mode" value="hull" ${c.mode === 'hull' ? 'checked' : ''} onchange="liveFileParam()">凸包全覆盖</label>
+          <label><input type="radio" name="fp_mode" value="edge" ${c.mode === 'edge' ? 'checked' : ''} onchange="liveFileParam()">沿边缘外扩</label>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="fp_fill_holes" ${c.fill_holes ? 'checked' : ''} onchange="toggleFpFillHoles();liveFileParam()">填充孔洞</label>
+          <label class="check"><input type="checkbox" id="fp_boolean_union" ${c.boolean_union ? 'checked' : ''} onchange="liveFileParam()">布尔并集</label>
+        </div>
+        <div class="sub-params" id="fp_skip_params" style="${c.fill_holes ? '' : 'display:none'}">
+          <div class="row">
+            <span class="pgroup">
+              <label class="check"><input type="checkbox" id="fp_skip_small_en" ${c.skip_small > 0 ? 'checked' : ''} onchange="liveFileParam()">跳过小孔 &lt;</label>
+              <input type="number" id="fp_skip_small" value="${c.skip_small || 2}" step="0.5" min="0" style="width:60px" onchange="liveFileParam()">
+              <span style="color:#484f58;font-size:11px">mm²</span>
+            </span>
+            <span class="pgroup">
+              <label class="check"><input type="checkbox" id="fp_skip_large_en" ${c.skip_large > 0 ? 'checked' : ''} onchange="liveFileParam()">跳过大孔 &gt;</label>
+              <input type="number" id="fp_skip_large" value="${c.skip_large || 0}" step="10" min="0" style="width:60px" onchange="liveFileParam()">
+              <span style="color:#484f58;font-size:11px">mm²</span>
+            </span>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <label>输出目录</label>
+        <input type="text" id="fp_outdir" value="${(f.params && f.params.output_dir) || ''}" placeholder="留空 = 用左侧批处理目录" style="flex:1" onchange="liveFileParam()">
+        <button class="btn secondary" onclick="openFolderModal('fp_outdir')">浏览...</button>
+      </div>
+      <div class="row">
+        <label>输出格式</label>
+        <select id="fp_outfmt" style="width:auto" onchange="liveFileParam()">
+          <option value="">跟随批处理</option>
+          <option value="stl">STL</option>
+          <option value="3mf">3MF</option>
+          <option value="obj">OBJ</option>
+          <option value="ply">PLY</option>
+          <option value="gltf">GLTF</option>
+          <option value="off">OFF</option>
+          <option value="dae">DAE</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>文件名格式</label>
+        <input type="text" id="fp_name_tmpl" value="${(f.params && f.params.out_name_fmt) || ''}" placeholder="留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接" style="flex:1" oninput="fpnmPreview()" onchange="liveFileParam()">
+        <button class="btn secondary" id="fpnm_toggle_btn" onclick="toggleFpNameBuilder()">🧩 拼名称</button>
+      </div>
+      <div id="fp_name_builder" style="display:none;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 12px;margin:-2px 0 10px">
+        <div style="font-size:12px;color:#8b949e;margin-bottom:6px">点下面的词块往右拼，拼成你想要的文件名格式：</div>
+        <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">名称</span><span class="nm-chips" id="fpnm_g1"></span></div>
+        <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">参数</span><span class="nm-chips" id="fpnm_g2"></span></div>
+        <div style="margin-bottom:8px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">符号</span><span class="nm-chips" id="fpnm_g3"></span></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="fpnmUndo()">撤销</button>
+          <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="fpnmClear()">清空</button>
+          <span id="fpnm_preview" style="font-size:12px;color:#3fb68b;font-family:Consolas,monospace"></span>
+        </div>
+      </div>
+      <div class="pm-btns">
+        <button class="btn secondary" onclick="resetFileParams(${idx})">恢复批处理参数值</button>
+        <button class="btn secondary" onclick="closeParamPanel()">收起</button>
+      </div>`;
+    rows[idx].after(div);
+    document.getElementById('fp_orientation').value = f.orientation || '';
+    document.getElementById('fp_outfmt').value = (f.params && f.params.output_fmt) || '';
+    initFpNameBuilder();
+    fpnmPreview();
+    // 展开后容器撑高到"刚好包含该文件行+自定义面板"（仅此一个文件行，该行滚到顶部），折叠时恢复原大小
+    const fl = document.getElementById('filelist');
+    if (fl) {
+        if (_paramMaxHSaved === null) {
+            _paramMaxHSaved = fl.style.maxHeight || getComputedStyle(fl).maxHeight;
+            _paramScrollSaved = fl.scrollTop;
+        }
+        requestAnimationFrame(() => {
+            const flR = fl.getBoundingClientRect();
+            const rowR = rows[idx].getBoundingClientRect();
+            fl.scrollTop += (rowR.top - flR.top);  // 该文件行滚到容器顶部，其他行滚出可视区
+            fl.style.maxHeight = (rowR.height + div.offsetHeight + 14) + 'px';
+            div.scrollIntoView({block: 'nearest'});
+        });
+    }
+}
+
+function closeParamPanel() {
+    const p = document.getElementById('open_param_panel');
+    if (p) p.remove();
+    _openParamIdx = -1;
+    // 折叠后恢复展开前的容器高度与滚动位置
+    if (_paramMaxHSaved !== null) {
+        const fl = document.getElementById('filelist');
+        if (fl) {
+            fl.style.maxHeight = _paramMaxHSaved;
+            fl.scrollTop = _paramScrollSaved;
+        }
+        _paramMaxHSaved = null;
+        _paramScrollSaved = null;
+    }
+}
+
+// 行内下拉改参 → 即时写入 f.params 并重算预览（不重建列表，避免丢焦点）
+function liveFileParam() {
+    const f = fileQueue[_openParamIdx];
+    if (!f) return;
+    f.orientation = document.getElementById('fp_orientation').value;
+    f.params = {
+        add_film: document.getElementById('fp_add_film').checked,
+        thickness: parseFloat(document.getElementById('fp_thickness').value) || 0.1,
+        outward: parseFloat(document.getElementById('fp_outward').value) || 7,
+        mode: (document.querySelector('input[name=fp_mode]:checked') || {}).value || 'hull',
+        fill_holes: document.getElementById('fp_fill_holes').checked,
+        boolean_union: document.getElementById('fp_boolean_union').checked,
+        skip_small_en: document.getElementById('fp_skip_small_en').checked,
+        skip_small: parseFloat(document.getElementById('fp_skip_small').value) || 0,
+        skip_large_en: document.getElementById('fp_skip_large_en').checked,
+        skip_large: parseFloat(document.getElementById('fp_skip_large').value) || 0,
+        output_dir: document.getElementById('fp_outdir').value.trim(),
+        output_fmt: document.getElementById('fp_outfmt').value || document.getElementById('outfmt').value,
+        out_name_fmt: document.getElementById('fp_name_tmpl').value.trim(),
+    };
+    // 只更新该行的摘要与齿轮状态
+    const row = document.querySelectorAll('.file-item')[_openParamIdx];
+    if (row) {
+        const sum = row.querySelector('.pm-sum');
+        if (sum) sum.textContent = paramSummary(f);
+        const gear = row.querySelector('.pm-gear');
+        if (gear) gear.classList.add('on');
+    }
+    requestPreview();
+}
+
+function resetFileParams(idx) {
+    const f = fileQueue[idx];
+    if (f) f.params = null;
+    closeParamPanel();
+    renderFileList();
+    requestPreview();
+}
+
+function selectFile(idx, e) {
+    if (e) e.stopPropagation();
+    selectedFileIdx = idx;
+    const f = fileQueue[idx];
+    // 更新高亮
+    document.querySelectorAll('.file-item').forEach((el, i) => {
+        el.style.borderColor = (i === idx) ? '#58a6ff' : '';
+        el.style.background = (i === idx) ? '#0d1b2a' : '';
+    });
+    // 显示模型信息：有缓存秒显，无缓存则请求
+    if (f && f.info) {
+        displayModelInfo(f.info);
+    } else if (f && f.serverPath) {
+        displayModelInfo(null);
+        fetchModelInfo(f);
+    }
+    // 截面预览：命中缓存秒显，否则请求后端（已定制文件按其自定义参数取缓存键）
+    if (f && f.serverPath) {
+        const cfg = effRunCfg(f);
+        const orient = f.orientation || 'original';
+        const key = previewKey(f, cfg, orient);
+        if (_previewCache[key]) {
+            if (previewAbort) previewAbort.abort();  // 中止在途请求，防止旧响应覆盖缓存预览
+            _lastPreview = _previewCache[key];
+            renderPreviewSVG(_lastPreview.section, _lastPreview.film_area, _lastPreview.bed_warning, _lastPreview.film_bounds, _lastPreview.model_area, _lastPreview.layer, _lastPreview.thickness);
+            updateParamHint(f);
+            return;
+        }
+    }
+    requestPreview();
+}
+
+function fmtSize(bytes) {
+    // 文件大小自适应单位：B / KB / MB / GB / TB
+    if (bytes == null) return '';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let s = bytes, i = 0;
+    while (s >= 1024 && i < units.length - 1) { s /= 1024; i++; }
+    return (i === 0 ? s : s.toFixed(1)) + ' ' + units[i];
+}
+
+function renderFileList() {
+    closeParamPanel();
+    const el = document.getElementById('filelist');
+    const hasFiles = fileQueue.length > 0;
+    // 有文件时显示搜索栏、拖动条、折叠按钮，无文件时隐藏
+    document.getElementById('file_search_bar').style.display = hasFiles ? 'flex' : 'none';
+    document.getElementById('filelist_resize').style.display = hasFiles ? '' : 'none';
+    document.getElementById('collapse_bar2').style.display = hasFiles ? '' : 'none';
+    document.getElementById('file_count').textContent = hasFiles ? `(${fileQueue.length} 个文件)` : '';
+    // 渲染文件列表
+    el.innerHTML = fileQueue.map((f, i) => {
+        const ready = !!f.serverPath;
+        const isSelected = (i === selectedFileIdx);
+        const sizeText = f.size ? (f.size > 1048576 ? (f.size/1048576).toFixed(1)+' MB' : Math.round(f.size/1024)+' KB') : '';
+        const gearBtn = `<span class="pm-gear${f.params ? ' on' : ''}" onclick="toggleParamPanel(${i});event.stopPropagation()" title="单独设置该文件参数">⚙</span>`;
+        const sumText = ready ? paramSummary(f) : '';
+        return `<div class="file-item" onclick="selectFile(${i}, event)" style="cursor:pointer${isSelected ? ';border-color:#58a6ff;background:#0d1b2a' : ''}">
+            <input type="checkbox" class="file-check"${f.checked !== false ? ' checked' : ''} onclick="event.stopPropagation()" onchange="fileQueue[${i}].checked=this.checked" title="勾选要参与处理的文件">
+            <span class="name" style="color:${ready ? '' : '#d29922'}" title="${f.name}（${ready ? '已就绪' : '未就绪（上传中）'}）">${f.name}</span>
+            <span class="pm-sum" title="该文件当前生效参数">${sumText}</span>
+            <span class="size" title="文件大小">${sizeText}</span>
+            ${gearBtn}
+            <span class="rm" onclick="removeFile(${i});event.stopPropagation()" title="从队列移除该文件">×</span>
+        </div>`;
+    }).join('');
+}
+
+let previewAbort = null;
+
+async function requestPreview() {
+    // 取消之前的请求
+    if (previewAbort) previewAbort.abort();
+    const ready = fileQueue.filter(f => f.serverPath);
+    if (!ready.length) return;
+    const f = (selectedFileIdx >= 0 && fileQueue[selectedFileIdx]) ? fileQueue[selectedFileIdx] : ready[0];
+    const orient = f.orientation || 'original';
+    const cfg = effRunCfg(f);  // 已定制文件按其自定义参数预览
+    updateParamHint(f);
+
+    // 显示进度条
+    document.getElementById('section_progress').style.display = '';
+    document.getElementById('section_svg').innerHTML = '<span style="color:#484f58;font-size:13px">计算中...</span>';
+
+    previewAbort = new AbortController();
+    try {
+        const r = await fetch('/api/preview_section', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ input: f.serverPath, orientation: orient, thickness: cfg.thickness, outward: cfg.outward, fill_holes: cfg.fill_holes, mode: cfg.mode, skip_small: cfg.skip_small, skip_large: cfg.skip_large, bed_w: parseFloat(document.getElementById('bed_w').value) || 0, bed_d: parseFloat(document.getElementById('bed_d').value) || 0 }),
+            signal: previewAbort.signal
+        });
+        const d = await r.json();
+        document.getElementById('section_progress').style.display = 'none';
+        if (d.error) {
+            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">' + d.error + '</span>';
+            return;
+        }
+        _lastPreview = { section: d.section, film_area: d.film_area, bed_warning: d.bed_warning, film_bounds: d.film_bounds, model_area: d.model_area, layer: d.layer, thickness: cfg.thickness };
+        _previewCache[previewKey(f, cfg, orient)] = _lastPreview;
+        renderPreviewSVG(d.section, d.film_area, d.bed_warning, d.film_bounds, d.model_area, d.layer, cfg.thickness);
+    } catch (e) {
+        if (e.name !== 'AbortError') {
+            document.getElementById('section_progress').style.display = 'none';
+            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">请求失败</span>';
+        }
+    }
+}
+
+// 图例图层显隐状态（跨预览重绘保持）
+let _layerVisible = { film: true, holes: true, projection: true, exterior: true };
+function toggleLayer(name, on) {
+    _layerVisible[name] = !!on;
+    // 同步主预览与放大层中的同名图层
+    document.querySelectorAll('.ff-layer').forEach(g => {
+        if (g.getAttribute('data-layer') === name) g.style.display = on ? '' : 'none';
+    });
+}
+
+function renderPreviewSVG(data, filmArea, bedWarning, filmBounds, modelArea, layerH, filmThickness) {
+    const el = document.getElementById('section_svg');
+    // 防御：服务端异常（如 GLTF 缺 bin 缓冲区）时 section 缺失，给出可读错误而非 JS 崩溃
+    if (!data || !Array.isArray(data.model_projection) || !Array.isArray(data.film_regions)) {
+        el.innerHTML = '';
+        const pe = document.getElementById('preview_error');
+        if (pe) { pe.textContent = '预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情'; pe.classList.add('show'); }
+        return;
+    }
+    let allX = [], allY = [];
+    const collect = (rings) => rings.forEach(r => r.forEach(p => { allX.push(p[0]); allY.push(p[1]); }));
+    data.model_projection.forEach(region => collect(region));
+    collect(data.model_exterior); collect(data.holes);
+    data.film_regions.forEach(region => collect(region));
+    if (!allX.length) return;
+    const pad = 5;
+    const minX = Math.min(...allX) - pad, maxX = Math.max(...allX) + pad;
+    const minY = Math.min(...allY) - pad, maxY = Math.max(...allY) + pad;
+    const w = maxX - minX, h = maxY - minY;
+    const toSvg = (pts) => pts.map(p => `${(p[0]-minX).toFixed(1)},${(p[1]-minY).toFixed(1)}`).join(' ');
+    const toPath = (rings) => rings.map(r => 'M' + r.map(p => `${(p[0]-minX).toFixed(1)} ${(p[1]-minY).toFixed(1)}`).join('L') + 'Z').join('');
+    let svg = `<svg viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;min-height:200px">`;
+    // 四个独立图层（各 60% 透明度，半透明叠加互不遮挡），图例勾选控制显隐（_layerVisible）。
+    // 绘制顺序（底→顶）：薄膜 > 孔洞 > 投影 > 底层截面
+    const lyr = (name, inner) => `<g class="ff-layer" data-layer="${name}" opacity="0.6"${_layerVisible[name] ? '' : ' style="display:none"'}>${inner}</g>`;
+    // vector-effect="non-scaling-stroke"：描边宽度恒为屏幕像素，不随 viewBox 缩放。
+    // 小尺寸/归一化单位模型（如 0.15mm 的 PLY）视图框仅 ~24mm，1 用户单位≈37px，
+    // 固定 stroke-width 会把薄膜描成粗绿圈造成「圆环」错觉。
+    // 绘制顺序（底→顶）：薄膜 > 孔洞 > 投影 > 底层截面。膜垫底，蓝色截面置顶清晰可读。
+    let filmS = '';
+    data.film_regions.forEach(region => {
+        filmS += `<path d="${toPath(region)}" fill="#1f4b40" fill-rule="evenodd" stroke="#3fb68b" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+    });
+    svg += lyr('film', filmS);
+    let holesS = '';
+    data.holes.forEach(ring => {
+        holesS += `<polygon points="${toSvg(ring)}" fill="#423365" stroke="#a371f7" stroke-width="0.6" vector-effect="non-scaling-stroke"/>`;
+    });
+    svg += lyr('holes', holesS);
+    let projS = '';
+    data.model_projection.forEach(region => {
+        projS += `<path d="${toPath(region)}" fill="#274568" fill-rule="evenodd" stroke="#58a6ff" stroke-width="0.8" vector-effect="non-scaling-stroke"/>`;
+    });
+    svg += lyr('projection', projS);
+    // 模型底层截面 = 底面接触实体切片（manifold 水平切片，孔洞真实留空，
+    // 外环 CCW/孔 CW 绕向 + nonzero 填充；多部件重叠处按并集填充）
+    let extS = '';
+    if (data.model_exterior && data.model_exterior.length) {
+        extS = `<path d="${toPath(data.model_exterior)}" fill="#1e3a5c" fill-rule="nonzero" stroke="#58a6ff" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+    }
+    svg += lyr('exterior', extS);
+    svg += '</svg>';
+    // 首层面积统计 + 薄膜占比/增量 + 薄膜耗材（层高由切片软件决定，此处不估算模型克重）
+    let extra = '';
+    const thickness = filmThickness || parseFloat(document.getElementById('thickness').value) || 0.1;
+    const matLabel = getMatLabel();
+    const density = getDensity();
+    modelArea = modelArea || 0;
+    if (filmArea > 0 || modelArea > 0) {
+        const total = modelArea + filmArea;
+        const pctTotal = total > 0 ? filmArea / total * 100 : 0;
+        const gFilm = filmArea * thickness * density / 1000;
+        // 面积自适应精度：归一化单位模型（如 0.15mm 的 PLY）面积 <1mm² 时保留 3 位小数，避免抹零
+        const fmtA = (v) => v < 1 ? v.toFixed(3) : v.toFixed(0);
+        extra += `<div style="margin-top:4px;font-size:12px;color:#8b949e">首层总面积：${fmtA(total)} mm²（模型 ${fmtA(modelArea)} + 薄膜 ${fmtA(filmArea)}）</div>`;
+        if (modelArea < 1e-3) {
+            extra += `<div style="margin-top:2px;font-size:12px;color:#58a6ff">薄膜占比：${pctTotal.toFixed(1)}%（模型面积极小，占比无参考意义）</div>`;
+        } else {
+            const pctModel = filmArea / modelArea * 100;
+            extra += `<div style="margin-top:2px;font-size:12px;color:#58a6ff">薄膜占比：${pctTotal.toFixed(1)}%（相当于模型面积的 +${pctModel >= 100000 ? pctModel.toFixed(0) : pctModel.toFixed(1)}%）</div>`;
+        }
+        extra += `<div style="margin-top:2px;font-size:12px;color:#3fb68b">薄膜耗材：${gFilm.toFixed(1)} g（按膜厚 ${thickness} mm，${matLabel}）</div>`;
+        if (modelArea < 1 && filmArea > 0) {
+            extra += `<div style="margin-top:2px;font-size:12px;color:#d29922">⚠ 模型投影面积极小（${modelArea.toFixed(3)} mm²），模型单位可能不是 mm：外扩等参数为绝对毫米值，相对此模型过大，建议缩放模型后再处理</div>`;
+        }
+    }
+    if (bedWarning) {
+        extra += `<div style="margin-top:4px;font-size:12px;color:#f85149">⚠ ${bedWarning}</div>`;
+    } else if (filmBounds) {
+        extra += `<div style="margin-top:4px;font-size:12px;color:#8b949e">覆膜总尺寸：${filmBounds[0].toFixed(1)} × ${filmBounds[1].toFixed(1)} mm</div>`;
+    }
+    el.innerHTML = svg;
+    document.getElementById('section_extra').innerHTML = extra;
+}
+
+// 首层预览放大查看：缩放 + 拖拽平移
+let _zoom = { s: 1, x: 0, y: 0, dragging: false, lx: 0, ly: 0 };
+function openZoom() {
+    const svg = document.getElementById('section_svg').querySelector('svg');
+    if (!svg) { toast('请先生成首层预览', 'err'); return; }
+    _zoom = { s: 1, x: 0, y: 0, dragging: false, lx: 0, ly: 0 };
+    document.getElementById('zoom_svg').innerHTML = svg.outerHTML;
+    document.getElementById('zoom_overlay').style.display = 'flex';
+    applyZoom();
+}
+function closeZoom() { document.getElementById('zoom_overlay').style.display = 'none'; }
+function applyZoom() {
+    const el = document.getElementById('zoom_svg');
+    el.style.transform = `translate(${_zoom.x}px, ${_zoom.y}px) scale(${_zoom.s})`;
+}
+function zoomStep(f) { _zoom.s = Math.min(10, Math.max(0.3, _zoom.s * f)); applyZoom(); }
+function zoomReset() { _zoom.s = 1; _zoom.x = 0; _zoom.y = 0; applyZoom(); }
+function zoomWheel(e) { zoomStep(e.deltaY < 0 ? 1.1 : 0.9); }
+function zoomStart(e) { _zoom.dragging = true; _zoom.lx = e.clientX; _zoom.ly = e.clientY; e.preventDefault(); }
+document.addEventListener('mousemove', e => {
+    if (_zoom.dragging) {
+        _zoom.x += e.clientX - _zoom.lx; _zoom.y += e.clientY - _zoom.ly;
+        _zoom.lx = e.clientX; _zoom.ly = e.clientY;
+        applyZoom();
+    }
+});
+document.addEventListener('mouseup', () => { _zoom.dragging = false; });
+
+// 耗材密度表（g/cm³），用于重量预估
+const MATERIALS = { PLA: 1.24, ABS: 1.04, PETG: 1.27, TPU: 1.21, PA: 1.14, PC: 1.20, PP: 0.90 };
+
+function getDensity() {
+    // 当前选中耗材的密度（g/cm³），自定义时读取输入框
+    const mat = document.getElementById('material_sel').value;
+    if (mat === 'CUSTOM') {
+        const d = parseFloat(document.getElementById('custom_density').value);
+        return (isNaN(d) || d <= 0) ? 1.24 : d;
+    }
+    return MATERIALS[mat] || 1.24;
+}
+
+function getMatLabel() {
+    const mat = document.getElementById('material_sel').value;
+    return mat === 'CUSTOM' ? `自定义 ${getDensity().toFixed(2)}` : mat;
+}
+
+// 缓存最近一次预览数据，切换耗材时无需重新请求即可刷新预估
+let _lastPreview = null;
+
+// 预览缓存：以"文件+参数"为键，切换文件再切回时命中缓存秒显
+const _previewCache = {};
+function previewKey(f, cfg, orient) {
+    return [f.serverPath, orient, cfg.thickness, cfg.outward, cfg.fill_holes, cfg.mode, cfg.skip_small, cfg.skip_large,
+            parseFloat(document.getElementById('bed_w').value) || 0, parseFloat(document.getElementById('bed_d').value) || 0].join('|');
+}
+
+function displayModelInfo(info) {
+    const el = document.getElementById('modelinfo');
+    if (!info) {
+        el.innerHTML = '<span style="color:#484f58">加载中...</span>';
+        return;
+    }
+    const matLabel = getMatLabel();
+    const density = getDensity();
+    let html = `<b>${info.name}</b><br>
+        尺寸：${info.extents[0]} × ${info.extents[1]} × ${info.extents[2]} mm<br>
+        表面积：${info.area_cm2} cm²`;
+    if (info.volume_cm3 !== null) {
+        html += `<br>体积：${info.volume_cm3} cm³ &nbsp;|&nbsp; 预估耗材：${(info.volume_cm3 * density).toFixed(1)} g (${matLabel})`;
+    }
+    html += `<br>水密性：${info.watertight ? '✓ 是' : '✗ 否'}`;
+    el.innerHTML = html;
+}
+
+function onMaterialChange() {
+    // 自定义耗材时显示密度输入框
+    const isCustom = document.getElementById('material_sel').value === 'CUSTOM';
+    document.getElementById('custom_density_wrap').style.display = isCustom ? 'inline-flex' : 'none';
+    // 切换耗材后即时重算重量预估（用缓存的模型信息，无需重新请求）
+    const sf = (selectedFileIdx >= 0 && fileQueue[selectedFileIdx]) ? fileQueue[selectedFileIdx] : null;
+    if (sf && sf.info) {
+        displayModelInfo(sf.info);
+    }
+    // 首层预览的耗材预估联动刷新（用缓存的预览数据，无需重新请求）
+    if (_lastPreview) renderPreviewSVG(_lastPreview.section, _lastPreview.film_area, _lastPreview.bed_warning, _lastPreview.film_bounds, _lastPreview.model_area, _lastPreview.layer, _lastPreview.thickness);
+    // 记住选择（config_import 只更新已知键，material 已在默认配置中注册）
+    fetch('/api/config_import', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config: { material: document.getElementById('material_sel').value } })
+    }).catch(() => {});
+}
+
+// ═══════════════════════════════════════════════════════════
+// 参数收集
+// ═══════════════════════════════════════════════════════════
+function getCfg() {
+    return {
+        add_film: document.getElementById('add_film').checked,
+        thickness: parseFloat(document.getElementById('thickness').value) || 0.1,
+        outward: parseFloat(document.getElementById('outward').value) || 7,
+        mode: (document.querySelector('input[name=mode]:checked') || {}).value || 'hull',
+        fill_holes: document.getElementById('fill_holes').checked,
+        boolean_union: document.getElementById('boolean_union').checked,
+        skip_small: document.getElementById('skip_small_en').checked ? parseFloat(document.getElementById('skip_small').value) : 0,
+        skip_large: document.getElementById('skip_large_en').checked ? parseFloat(document.getElementById('skip_large').value) : 0,
+        orientation: (selectedFileIdx >= 0 && fileQueue[selectedFileIdx] && fileQueue[selectedFileIdx].orientation) || 'original',
+        output_fmt: document.getElementById('outfmt').value,
+        material: document.getElementById('material_sel').value,
+        output_dir: document.getElementById('outdir').value.trim(),
+        out_name_fmt: document.getElementById('outname_fmt').value.trim(),
+        bed_w: parseFloat(document.getElementById('bed_w').value) || 0,
+        bed_d: parseFloat(document.getElementById('bed_d').value) || 0,
+        memory: document.getElementById('memory').checked,
+        auto_open: document.getElementById('auto_open').checked,
+    };
+}
+
+async function loadCfg() {
+    const r = await fetch('/api/config');
+    const d = await r.json();
+    const c = d.config;
+    document.getElementById('thickness').value = c.thickness;
+    document.getElementById('outward').value = c.outward;
+    document.querySelector(`input[name=mode][value="${c.mode}"]`).checked = true;
+    document.getElementById('fill_holes').checked = c.fill_holes;
+    document.getElementById('boolean_union').checked = c.boolean_union;
+    document.getElementById('add_film').checked = c.add_film !== false;
+    document.getElementById('add_film').dispatchEvent(new Event('change'));
+    document.getElementById('memory').checked = c.memory;
+    document.getElementById('auto_open').checked = c.auto_open;
+    // orientation 现在从文件列表读取，不再全局设置
+    if (c.output_fmt) document.getElementById('outfmt').value = c.output_fmt;
+    if (c.material) document.getElementById('material_sel').value = c.material;
+    document.getElementById('custom_density_wrap').style.display = document.getElementById('material_sel').value === 'CUSTOM' ? 'inline-flex' : 'none';
+    if (c.skip_small > 0) { document.getElementById('skip_small_en').checked = true; document.getElementById('skip_small').value = c.skip_small; }
+    if (c.skip_large > 0) { document.getElementById('skip_large_en').checked = true; document.getElementById('skip_large').value = c.skip_large; }
+    if (c.output_dir) document.getElementById('outdir').value = c.output_dir;
+    if (c.out_name_fmt) document.getElementById('outname_fmt').value = c.out_name_fmt;
+    if (c.bed_w) document.getElementById('bed_w').value = c.bed_w;
+    if (c.bed_d) document.getElementById('bed_d').value = c.bed_d;
+    toggleFillHoles();
+}
+
+// ═══════════════════════════════════════════════════════════
+// 拼图式文件名编排
+// ═══════════════════════════════════════════════════════════
+const NM_GROUPS = [
+    { id: 'nm_g1', chips: [
+        ['原名称', '{stem}'], ['原文件名', '{name}'], ['扩展名', '{ext}'], ['大写扩展名', '{EXT}'],
+    ]},
+    { id: 'nm_g2', chips: [
+        ['厚度', '{thickness}'], ['外扩', '{outward}'],
+        ['轮廓(凸包/沿边)', '{mode}'], ['孔洞(填/不填)', '{holes}'],
+    ]},
+    { id: 'nm_g3', chips: [
+        ['下划线', '_'], ['短横线', '-'], ['点', '.'],
+    ]},
+];
+let nmStack = [];  // 记录每次追加的词块长度，供撤销用
+
+function initNameBuilder() {
+    for (const g of NM_GROUPS) {
+        const box = document.getElementById(g.id);
+        for (const [label, tok] of g.chips) {
+            const s = document.createElement('span');
+            s.className = 'nm-chip';
+            s.textContent = label;
+            s.onclick = () => nmAppend(tok);
+            box.appendChild(s);
+        }
+    }
+}
+
+function toggleNameBuilder() {
+    const p = document.getElementById('name_builder');
+    const show = p.style.display === 'none';
+    p.style.display = show ? 'block' : 'none';
+    document.getElementById('nm_toggle_btn').style.borderColor = show ? '#58a6ff' : '';
+    if (show) nmPreview();
+}
+
+function nmAppend(tok) {
+    const el = document.getElementById('outname_fmt');
+    el.value += tok;
+    nmStack.push(tok.length);
+    nmPreview();
+    el.focus();
+}
+
+function nmUndo() {
+    const el = document.getElementById('outname_fmt');
+    const n = nmStack.pop();
+    if (n) { el.value = el.value.slice(0, -n); nmPreview(); }
+}
+
+function nmClear() {
+    document.getElementById('outname_fmt').value = '';
+    nmStack = [];
+    nmPreview();
+}
+
+// 实时预览：用当前表单参数 + 队列第一个文件名试渲染（与后端 render_out_name 同规则）
+function nmPreview() {
+    const p = document.getElementById('nm_preview');
+    const tmpl = document.getElementById('outname_fmt').value.trim();
+    const ext = document.getElementById('outfmt').value;
+    if (!tmpl) { p.textContent = '留空 = 原名_filled.' + ext; return; }
+    let fname = (fileQueue && fileQueue.length) ? (fileQueue[0].name || '') : '';
+    fname = fname.split(/[\\/]/).pop() || 'model.' + ext;
+    const stem = fname.replace(/\.[^.]+$/, '');
+    const map = {
+        stem: stem, name: fname, ext: ext, EXT: ext.toUpperCase(),
+        thickness: parseFloat(document.getElementById('thickness').value) || 0.1,
+        outward: parseFloat(document.getElementById('outward').value) || 7,
+        mode: ((document.querySelector('input[name=mode]:checked') || {}).value === 'hull') ? '凸包' : '沿边',
+        holes: document.getElementById('fill_holes').checked ? '填孔' : '不填孔',
+        union: document.getElementById('boolean_union').checked ? '并集' : '非并集',
+        material: document.getElementById('material_sel').value,
+        film: document.getElementById('add_film').checked ? '膜' : '转换',
+    };
+    let out = tmpl;
+    for (const k of Object.keys(map)) out = out.split('{' + k + '}').join(String(map[k]));
+    for (const ch of '\\/:*?"<>|') out = out.split(ch).join('_');
+    out = out.trim().replace(/^\.+/, '');
+    if (!out) out = stem + '_filled.' + ext;
+    if (!out.includes('.')) out += '.' + ext;
+    p.textContent = '预览：' + out;
+}
+
+// ── 单文件面板的同款拼图（目标输入为 fp_name_tmpl，参数取该文件生效值）──
+let fpnmStack = [];
+
+function initFpNameBuilder() {
+    fpnmStack = [];
+    NM_GROUPS.forEach((g, i) => {
+        const box = document.getElementById('fpnm_g' + (i + 1));
+        if (!box) return;
+        for (const [label, tok] of g.chips) {
+            const s = document.createElement('span');
+            s.className = 'nm-chip';
+            s.textContent = label;
+            s.onclick = () => fpnmAppend(tok);
+            box.appendChild(s);
+        }
+    });
+}
+
+function toggleFpNameBuilder() {
+    const p = document.getElementById('fp_name_builder');
+    if (!p) return;
+    const show = p.style.display === 'none';
+    p.style.display = show ? 'block' : 'none';
+    document.getElementById('fpnm_toggle_btn').style.borderColor = show ? '#58a6ff' : '';
+    // 拼图面板展开/收起会改变自定义面板高度，同步撑开文件列表容器，避免词块被裁切遮挡
+    const fl = document.getElementById('filelist');
+    const panel = document.getElementById('open_param_panel');
+    const row = document.querySelectorAll('.file-item')[_openParamIdx];
+    if (fl && panel && row) {
+        requestAnimationFrame(() => {
+            const flR = fl.getBoundingClientRect();
+            const rowR = row.getBoundingClientRect();
+            fl.scrollTop += (rowR.top - flR.top);
+            fl.style.maxHeight = (rowR.height + panel.offsetHeight + 14) + 'px';
+            if (show) p.scrollIntoView({block: 'nearest'});
+        });
+    }
+    if (show) fpnmPreview();
+}
+
+function fpnmAppend(tok) {
+    const el = document.getElementById('fp_name_tmpl');
+    el.value += tok;
+    fpnmStack.push(tok.length);
+    fpnmPreview();
+    liveFileParam();
+    el.focus();
+}
+
+function fpnmUndo() {
+    const el = document.getElementById('fp_name_tmpl');
+    const n = fpnmStack.pop();
+    if (n) { el.value = el.value.slice(0, -n); fpnmPreview(); liveFileParam(); }
+}
+
+function fpnmClear() {
+    document.getElementById('fp_name_tmpl').value = '';
+    fpnmStack = [];
+    fpnmPreview();
+    liveFileParam();
+}
+
+function fpnmPreview() {
+    const p = document.getElementById('fpnm_preview');
+    const el = document.getElementById('fp_name_tmpl');
+    if (!p || !el) return;
+    const f = fileQueue[_openParamIdx];
+    const tmpl = el.value.trim();
+    const ext = document.getElementById('fp_outfmt').value || document.getElementById('outfmt').value;
+    if (!tmpl) { p.textContent = '留空 = 原名_filled.' + ext; return; }
+    let fname = (f && f.name) ? (f.name.split(/[\\/]/).pop() || ('model.' + ext)) : ('model.' + ext);
+    const stem = fname.replace(/\.[^.]+$/, '');
+    const c = f ? effRunCfg(f) : { thickness: 0.1, outward: 7, mode: 'hull', fill_holes: true, boolean_union: true, add_film: true };
+    const map = {
+        stem: stem, name: fname, ext: ext, EXT: ext.toUpperCase(),
+        thickness: c.thickness, outward: c.outward,
+        mode: (c.mode === 'hull') ? '凸包' : '沿边',
+        holes: c.fill_holes ? '填孔' : '不填孔',
+        union: c.boolean_union ? '并集' : '非并集',
+        material: document.getElementById('material_sel').value,
+        film: c.add_film ? '膜' : '转换',
+    };
+    let out = tmpl;
+    for (const k of Object.keys(map)) out = out.split('{' + k + '}').join(String(map[k]));
+    for (const ch of '\\/:*?"<>|') out = out.split(ch).join('_');
+    out = out.trim().replace(/^\.+/, '');
+    if (!out) out = stem + '_filled.' + ext;
+    if (!out.includes('.')) out += '.' + ext;
+    p.textContent = '预览：' + out;
+}
+
+
+// ═══════════════════════════════════════════════════════════
+// 操作：生成 / 检测
+// ═══════════════════════════════════════════════════════════
+async function doRun() {
+    // 只处理勾选的文件（复选框默认全勾）
+    const checks = Array.from(document.querySelectorAll('.file-check'));
+    const ready = fileQueue.filter((f, i) => f.serverPath && checks[i] && checks[i].checked);
+    if (!fileQueue.some(f => f.serverPath)) { toast('请先选择文件', 'err'); return; }
+    if (!ready.length) { toast('请先勾选要处理的文件', 'err'); return; }
+    const outdir = document.getElementById('outdir').value.trim();
+    if (!outdir) { toast('请指定输出目录', 'err'); return; }
+    const cfg = getCfg();
+    let r;
+    if (ready.length === 1) {
+        // 单文件（含自定义参数覆盖）
+        const f = ready[0];
+        const fileCfg = effRunCfg(f);
+        if (f.orientation) fileCfg.orientation = f.orientation;
+        r = await fetch('/api/run', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ input: f.serverPath, output_dir: outdir, cfg: fileCfg })
+        });
+    } else {
+        // 批量：每个文件携带自己的参数覆盖（无则为 null 跟随全局）
+        const files = ready.map(f => ({ path: f.serverPath, orientation: f.orientation || cfg.orientation, params: f.params || null }));
+        r = await fetch('/api/run_batch', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ files, output_dir: outdir, cfg })
+        });
+    }
+    const d = await r.json();
+    if (d.error) { toast('错误: ' + d.error, 'err'); return; }
+    _wasBusy = true;  // 标记进行中：即使生成快于轮询间隔，结束时也能弹出结果通知
+    setBusy(true);
+    toast(ready.length === 1 ? '开始生成' : `批量处理 ${ready.length} 个文件`, 'ok');
+}
+
+function setBusy(b) {
+    document.getElementById('btnRun').disabled = b;
+    document.getElementById('progress').classList.toggle('active', b);
+}
+
+// ═══════════════════════════════════════════════════════════
+// 配置导入导出
+// ═══════════════════════════════════════════════════════════
+function exportCfg() {
+    const cfg = getCfg();
+    const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'firstcoat_profile.json';
+    a.click();
+}
+
+document.getElementById('importfile').onchange = function () {
+    const f = this.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+        try {
+            const c = JSON.parse(e.target.result);
+            const fields = ['thickness','outward','mode','fill_holes','boolean_union','skip_small','skip_large','orientation','output_fmt','material','output_dir','out_name_fmt','bed_w','bed_d','memory','auto_open'];
+            // 直接保存到服务器
+            fetch('/api/config_import', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ config: c })
+            }).then(() => { loadCfg(); toast('配置已导入', 'ok'); });
+        } catch (err) { toast('导入失败: ' + err, 'err'); }
+    };
+    reader.readAsText(f);
+};
+
+// ═══════════════════════════════════════════════════════════
+// 输出目录选择：默认页面内弹窗（主题统一、即时打开、可点选文件夹）；
+// 弹窗内保留「使用系统对话框」入口（IFileOpenDialog，与导入同一 Windows 接口）
+// ═══════════════════════════════════════════════════════════
+let _fmCurrent = null;
+let _fmParent = null;
+
+function pickOutputDir() { openFolderModal('outdir'); }
+// 折叠联动：不填充孔洞（环形膜）时跳过孔洞无意义；不生成覆膜时膜参数无意义
+function toggleFillHoles() {
+    const on = document.getElementById('fill_holes').checked;
+    const sp = document.getElementById('skip_params');
+    if (sp) sp.style.display = on ? '' : 'none';
+    requestPreview();
+}
+function toggleFpFilm() {
+    const on = document.getElementById('fp_add_film').checked;
+    const fp = document.getElementById('fp_film_params');
+    if (fp) fp.style.display = on ? '' : 'none';
+}
+function toggleFpFillHoles() {
+    const on = document.getElementById('fp_fill_holes').checked;
+    const sp = document.getElementById('fp_skip_params');
+    if (sp) sp.style.display = on ? '' : 'none';
+}
+
+async function pickOutputDirSystem() {
+    const cur = document.getElementById('outdir').value;
+    try {
+        const r = await fetch('/api/pick_folder', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ init_dir: cur })
+        });
+        const d = await r.json();
+        if (d.path) {
+            document.getElementById('outdir').value = d.path;
+            localStorage.setItem('ff_last_outdir', d.path);
+            closeFolderModal();
+        }
+        if (d.error) throw new Error(d.error);
+        // 用户在对话框中取消，保持原值
+    } catch (e) {
+        const path = prompt('请输入输出目录路径：', cur);
+        if (path) document.getElementById('outdir').value = path;
+    }
+}
+
+// ── Fluent UI 图标（微软 fluentui-system-icons 16px 高清矢量，内联无外部依赖）──
+// 单色图标只存 path d，按上下文染色；彩色图标自带渐变 defs（与 Windows 资源管理器同源风格）
+const FM_ICO_PATHS = {
+    folder:    'M1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8 3.79289L5.93934 5.85355C5.84557 5.94732 5.71839 6 5.58579 6H1V4.5ZM1 7V11.5C1 12.8807 2.11929 14 3.5 14H12.5C13.8807 14 15 12.8807 15 11.5V6.5C15 5.11929 13.8807 4 12.5 4H9.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H1Z',
+    folderOpen:'M1 4.5V9.46652L1.99103 7.75C2.61625 6.6671 3.77169 6 5.02212 6L12.95 6C12.7184 4.85888 11.7095 4 10.5 4H7.20711L5.64645 2.43934C5.36514 2.15804 4.98361 2 4.58579 2H3.5C2.11929 2 1 3.11929 1 4.5ZM5.02212 7L12.9953 7C14.5349 7 15.4972 8.66667 14.7274 10L13.1425 12.7451C12.6959 13.5186 11.8706 13.9951 10.9774 13.9951H3.00422C1.46462 13.9951 0.502367 12.3285 1.27217 10.9951L2.85706 8.25C3.30364 7.4765 4.12896 7 5.02212 7Z',
+    folderAdd: 'M1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8 3.79289L5.93934 5.85355C5.84557 5.94732 5.71839 6 5.58579 6H1V4.5ZM1 7V11.5C1 12.8807 2.11929 14 3.5 14H6.59971C6.21628 13.2499 6 12.4002 6 11.5C6 8.46243 8.46243 6 11.5 6C12.8296 6 14.0491 6.47182 15 7.25716V6.5C15 5.11929 13.8807 4 12.5 4H9.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H1ZM16 11.5C16 13.9853 13.9853 16 11.5 16C9.01472 16 7 13.9853 7 11.5C7 9.01472 9.01472 7 11.5 7C13.9853 7 16 9.01472 16 11.5ZM12 9.5C12 9.22386 11.7761 9 11.5 9C11.2239 9 11 9.22386 11 9.5V11H9.5C9.22386 11 9 11.2239 9 11.5C9 11.7761 9.22386 12 9.5 12H11V13.5C11 13.7761 11.2239 14 11.5 14C11.7761 14 12 13.7761 12 13.5V12H13.5C13.7761 12 14 11.7761 14 11.5C14 11.2239 13.7761 11 13.5 11H12V9.5Z',
+    desktop:   'M3.50098 2C2.67255 2 2.00098 2.67157 2.00098 3.5V10.4971C2.00098 11.3256 2.67255 11.9971 3.50098 11.9971H6.00012V13H4.49573C4.21959 13 3.99573 13.2239 3.99573 13.5C3.99573 13.7761 4.21959 14 4.49573 14H11.5001C11.7763 14 12.0001 13.7761 12.0001 13.5C12.0001 13.2239 11.7763 13 11.5001 13H10.0001V11.9971H12.501C13.3294 11.9971 14.001 11.3256 14.001 10.4971V3.5C14.001 2.67157 13.3294 2 12.501 2H3.50098ZM9.00012 11.9971V13H7.00012V11.9971H9.00012Z',
+    music:     'M12 5.20951V10.2675C11.7058 10.0974 11.3643 9.99998 11 9.99998C9.89543 9.99998 9 10.8954 9 12C9 13.1045 9.89543 14 11 14C12.1046 14 13 13.1045 13 12V1.92568C13 1.37245 12.4519 0.986213 11.9309 1.17228L5.53093 3.458C5.21254 3.57171 5 3.8733 5 4.21139V11.2675C4.70583 11.0974 4.36429 11 4 11C2.89543 11 2 11.8954 2 13C2 14.1045 2.89543 15 4 15C5.10457 15 6 14.1045 6 13V7.35237L12 5.20951Z',
+    harddrive: 'M12.5 8.00006C13.3284 8.00006 14 8.67163 14 9.50006V10.5018C13.9996 10.899 13.8416 11.2798 13.5607 11.5607C13.2794 11.842 12.8978 12.0001 12.5 12.0001H3.5C3.10218 12.0001 2.72064 11.842 2.43934 11.5607C2.15804 11.2794 2 10.8979 2 10.5001L2 9.50006C2.00033 8.67191 2.67177 8.00006 3.5 8.00006H12.5ZM13.5584 7.2345L11.885 3.72707V3.72007C11.7857 3.50319 11.6256 3.31976 11.4241 3.19198C11.2227 3.06419 10.9885 2.99753 10.75 3.00007H5.25C5.01163 2.99773 4.77769 3.06448 4.57645 3.19225C4.37521 3.32002 4.21528 3.50335 4.116 3.72007V3.72707L2.44179 7.23441C2.76315 7.08406 3.12177 7.00006 3.5 7.00006H12.5C12.8783 7.00006 13.237 7.08409 13.5584 7.2345ZM12 10.5001C12.2761 10.5001 12.5 10.2762 12.5 10.0001C12.5 9.72392 12.2761 9.50006 12 9.50006C11.7239 9.50006 11.5 9.72392 11.5 10.0001C11.5 10.2762 11.7239 10.5001 12 10.5001Z',
+    arrowUp:   'M8.00001 14C7.58579 14 7.25001 13.6642 7.25001 13.25V4.46302L4.30894 7.75009C4.03274 8.05878 3.5586 8.08512 3.24991 7.80893C2.94122 7.53273 2.91488 7.05859 3.19108 6.7499L7.44107 1.9999C7.58335 1.84089 7.78663 1.75 8 1.75C8.21338 1.75 8.41666 1.84089 8.55894 1.9999L12.8089 6.7499C13.0851 7.05859 13.0588 7.53273 12.7501 7.80893C12.4414 8.08512 11.9673 8.05878 11.6911 7.75009L8.75001 4.46302V13.25C8.75001 13.6642 8.41422 14 8.00001 14Z',
+    refresh:   'M3.5 8C3.5 5.51472 5.51472 3.5 8 3.5C9.33213 3.5 10.5296 4.07854 11.3543 5H9.75C9.33579 5 9 5.33579 9 5.75C9 6.16421 9.33579 6.5 9.75 6.5H12.75C13.1642 6.5 13.5 6.16421 13.5 5.75V2.75C13.5 2.33579 13.1642 2 12.75 2C12.3358 2 12 2.33579 12 2.75V3.52793C10.9389 2.57829 9.53718 2 8 2C4.68629 2 2 4.68629 2 8C2 11.3137 4.68629 14 8 14C11.0248 14 13.5257 11.7624 13.9399 8.85192C13.9982 8.44184 13.7131 8.0621 13.303 8.00374C12.8929 7.94538 12.5132 8.23052 12.4548 8.6406C12.1444 10.8222 10.2675 12.5 8 12.5C5.51472 12.5 3.5 10.4853 3.5 8Z',
+    download:  'M3.5 13H12.5C12.9142 13 13.25 13.3358 13.25 13.75C13.25 14.1297 12.9678 14.4435 12.6018 14.4932L12.5 14.5H3.5C3.08579 14.5 2.75 14.1642 2.75 13.75C2.75 13.3703 3.03215 13.0565 3.39823 13.0068L3.5 13H12.5H3.5ZM7.89823 1.00685L8 1C8.3797 1 8.69349 1.28215 8.74315 1.64823L8.75 1.75V9.438L11.0052 7.18414C11.2715 6.91787 11.6881 6.89366 11.9817 7.11152L12.0659 7.18414C12.3321 7.4504 12.3563 7.86707 12.1385 8.16068L12.0659 8.2448L8.53033 11.7803C8.26406 12.0466 7.8474 12.0708 7.55379 11.8529L7.46967 11.7803L3.93414 8.2448C3.64124 7.9519 3.64124 7.47703 3.93414 7.18414C4.2004 6.91787 4.61707 6.89366 4.91068 7.11152L4.9948 7.18414L7.25 9.44V1.75C7.25 1.3703 7.53215 1.05651 7.89823 1.00685L8 1L7.89823 1.00685Z',
+};
+const FM_ICO_COLOR = {
+    home: '<path d="M6 9H10V14H6V9Z" fill="url(#ffg_home0)"/><path d="M8.68701 2.27336C8.30151 1.90888 7.69849 1.90888 7.31299 2.27336L2.46948 6.85269C2.1698 7.13603 2 7.53025 2 7.94266V12.5119C2 13.3403 2.67157 14.0119 3.5 14.0119H5H6.5V10.0119C6.5 9.73579 6.72386 9.51193 7 9.51193H9C9.27614 9.51193 9.5 9.73579 9.5 10.0119V14.0119H11H12.5C13.3284 14.0119 14 13.3403 14 12.5119V7.94266C14 7.53025 13.8302 7.13603 13.5305 6.8527L8.68701 2.27336Z" fill="url(#ffg_home1)"/><path fill-rule="evenodd" clip-rule="evenodd" d="M8.00434 2.63569L13.7352 8.0456C14.0364 8.32994 14.511 8.31627 14.7954 8.01506C15.0797 7.71386 15.066 7.23918 14.7648 6.95484L8.86096 1.38156C8.37633 0.924068 7.61801 0.92725 7.13723 1.38879L1.2306 7.05916C0.931794 7.34601 0.922104 7.82079 1.20896 8.1196C1.49582 8.41841 1.97059 8.4281 2.2694 8.14124L8.00434 2.63569Z" fill="url(#ffg_home2)"/><defs><linearGradient id="ffg_home0" x1="8" y1="9" x2="4.7958" y2="14.6982" gradientUnits="userSpaceOnUse"><stop stop-color="#944600"/><stop offset="1" stop-color="#CD8E02"/></linearGradient><linearGradient id="ffg_home1" x1="3.14532" y1="1.41259" x2="14.9295" y2="10.9813" gradientUnits="userSpaceOnUse"><stop stop-color="#FFD394"/><stop offset="1" stop-color="#FFB357"/></linearGradient><linearGradient id="ffg_home2" x1="10.2622" y1="-0.695553" x2="6.94492" y2="7.89525" gradientUnits="userSpaceOnUse"><stop stop-color="#FF921F"/><stop offset="1" stop-color="#EB4824"/></linearGradient></defs>',
+    page: '<path d="M8.00364 1L9.5 4.5L13 6L12.9916 13.5C12.9916 14.3284 12.32 15 11.4916 15H4.5C3.67157 15 3 14.3284 3 13.5V2.5C3 1.67157 3.67157 1 4.5 1H8.00364Z" fill="url(#ffg_page0)"/><path d="M8.00364 1L9.5 4.5L13 6L12.9916 13.5C12.9916 14.3284 12.32 15 11.4916 15H4.5C3.67157 15 3 14.3284 3 13.5V2.5C3 1.67157 3.67157 1 4.5 1H8.00364Z" fill="url(#ffg_page1)" fill-opacity="0.5"/><path d="M8 4.5V1L13 6H9.5C8.67157 6 8 5.32843 8 4.5Z" fill="url(#ffg_page2)"/><defs><linearGradient id="ffg_page0" x1="9.99409" y1="1" x2="11.2635" y2="12.7813" gradientUnits="userSpaceOnUse"><stop stop-color="#6CE0FF"/><stop offset="1" stop-color="#4894FE"/></linearGradient><radialGradient id="ffg_page1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(13.4079 1.4375) rotate(130.372) scale(8.35524 4.87457)"><stop offset="0.362364" stop-color="#4A43CB"/><stop offset="1" stop-color="#4A43CB" stop-opacity="0"/></radialGradient><linearGradient id="ffg_page2" x1="10.4917" y1="3.08333" x2="9.24166" y2="5.16666" gradientUnits="userSpaceOnUse"><stop stop-color="#9FF0F9"/><stop offset="1" stop-color="#B3E0FF"/></linearGradient></defs>',
+    photo: '<path d="M2 4.5C2 3.11929 3.11929 2 4.5 2H11.5C12.8807 2 14 3.11929 14 4.5V11.5C14 12.8807 12.8807 14 11.5 14H4.5C3.11929 14 2 12.8807 2 11.5V4.5Z" fill="url(#ffg_photo0)"/><path d="M13.5858 12.8787C13.1383 13.5544 12.3712 14 11.5 14H4.5C3.62884 14 2.86176 13.5544 2.41422 12.8787L6.79796 8.49499C7.46185 7.8311 8.53823 7.8311 9.20212 8.49499L13.5858 12.8787Z" fill="url(#ffg_photo1)"/><path d="M11.5002 5.50207C11.5002 6.0555 11.0516 6.50414 10.4982 6.50414C9.94474 6.50414 9.49609 6.0555 9.49609 5.50207C9.49609 4.94864 9.94474 4.5 10.4982 4.5C11.0516 4.5 11.5002 4.94864 11.5002 5.50207Z" fill="url(#ffg_photo2)"/><defs><radialGradient id="ffg_photo0" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(-2.71429 -4.75) rotate(51.6869) scale(33.182 30.1812)"><stop offset="0.337728" stop-color="#0FAFFF"/><stop offset="0.529425" stop-color="#367AF2"/></radialGradient><linearGradient id="ffg_photo1" x1="6.28571" y1="7.99707" x2="7.5721" y2="14.3471" gradientUnits="userSpaceOnUse"><stop stop-color="#B3E0FF"/><stop offset="1" stop-color="#8CD0FF"/></linearGradient><linearGradient id="ffg_photo2" x1="10.0973" y1="4.27732" x2="10.8295" y2="6.91314" gradientUnits="userSpaceOnUse"><stop stop-color="#FDFDFD"/><stop offset="1" stop-color="#B3E0FF"/></linearGradient></defs>',
+    contact: '<path d="M11.5 8C12.3284 8 13 8.67157 13 9.5V10C13 11.9714 11.1405 14 8 14C4.85951 14 3 11.9714 3 10V9.5C3 8.67157 3.67157 8 4.5 8H11.5Z" fill="url(#ffg_contact0)"/><path d="M11.5 8C12.3284 8 13 8.67157 13 9.5V10C13 11.9714 11.1405 14 8 14C4.85951 14 3 11.9714 3 10V9.5C3 8.67157 3.67157 8 4.5 8H11.5Z" fill="url(#ffg_contact1)"/><path d="M8 1.5C9.51878 1.5 10.75 2.73122 10.75 4.25C10.75 5.76878 9.51878 7 8 7C6.48122 7 5.25 5.76878 5.25 4.25C5.25 2.73122 6.48122 1.5 8 1.5Z" fill="url(#ffg_contact2)"/><defs><linearGradient id="ffg_contact0" x1="5.37804" y1="8.79761" x2="7.61628" y2="14.7542" gradientUnits="userSpaceOnUse"><stop offset="0.125321" stop-color="#9C6CFE"/><stop offset="1" stop-color="#7A41DC"/></linearGradient><linearGradient id="ffg_contact1" x1="8" y1="7.28571" x2="11.1641" y2="17.1388" gradientUnits="userSpaceOnUse"><stop stop-color="#885EDB" stop-opacity="0"/><stop offset="1" stop-color="#E362F8"/></linearGradient><linearGradient id="ffg_contact2" x1="6.55792" y1="2.23115" x2="9.36093" y2="6.70691" gradientUnits="userSpaceOnUse"><stop offset="0.125321" stop-color="#9C6CFE"/><stop offset="1" stop-color="#7A41DC"/></linearGradient></defs>',
+    video: '<path d="M13.1442 11.7886L7.34009 7.99999L13.1442 4.21143C13.9423 3.69042 15.0001 4.26313 15.0001 5.2163V10.7837C15.0001 11.7368 13.9423 12.3096 13.1442 11.7886Z" fill="url(#ffg_video0)"/><path d="M13.1442 11.7887L7.3396 8.00001L13.1442 4.21135C13.9424 3.69038 15.0001 4.26308 15.0001 5.21624V10.7838C15.0001 11.7369 13.9424 12.3096 13.1442 11.7887Z" fill="url(#ffg_video1)" fill-opacity="0.75"/><path d="M1 5.5C1 4.11929 2.09894 3 3.45455 3H7.54545C8.90106 3 10 4.11929 10 5.5V10.5C10 11.8807 8.90106 13 7.54545 13H3.45455C2.09894 13 1 11.8807 1 10.5V5.5Z" fill="url(#ffg_video2)"/><path opacity="0.5" d="M2 9.5C2 8.67157 2.67157 8 3.5 8H7.5C8.32843 8 9 8.67157 9 9.5C9 10.3284 8.32843 11 7.5 11H3.5C2.67157 11 2 10.3284 2 9.5Z" fill="url(#ffg_video3)"/><path d="M7.5 10.3C7.91421 10.3 8.25 9.96426 8.25 9.55005C8.25 9.13584 7.91421 8.80005 7.5 8.80005C7.08579 8.80005 6.75 9.13584 6.75 9.55005C6.75 9.96426 7.08579 10.3 7.5 10.3Z" fill="#BABAFF"/><path d="M3.5 9C3.22386 9 3 9.22386 3 9.5C3 9.77614 3.22386 10 3.5 10H5.5C5.77614 10 6 9.77614 6 9.5C6 9.22386 5.77614 9 5.5 9H3.5Z" fill="#BABAFF"/><defs><radialGradient id="ffg_video0" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(10.909 3.2) rotate(72.2745) scale(10.0776 26.0793)"><stop offset="0.0810009" stop-color="#F08AF4"/><stop offset="0.341244" stop-color="#9C6CFE"/><stop offset="1" stop-color="#4E44DB"/></radialGradient><linearGradient id="ffg_video1" x1="8.50006" y1="8" x2="14.9905" y2="7.75026" gradientUnits="userSpaceOnUse"><stop stop-color="#312A9A"/><stop offset="1" stop-color="#312A9A" stop-opacity="0"/></linearGradient><radialGradient id="ffg_video2" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(-0.63612 3.4166) rotate(45.6253) scale(14.8065 31.1039)"><stop stop-color="#F08AF4"/><stop offset="0.341244" stop-color="#9C6CFE"/><stop offset="1" stop-color="#4E44DB"/></radialGradient><linearGradient id="ffg_video3" x1="1.84095" y1="7.99996" x2="2.82762" y2="12.0252" gradientUnits="userSpaceOnUse"><stop stop-color="#3B148A"/><stop offset="1" stop-color="#4B20A0"/></linearGradient></defs>',
+};
+// 单色图标的资源管理器配色；未列出的用 currentColor 跟随文字
+const FM_ICO_TINT = { folder: '#f2b950', folderOpen: '#f2b950', desktop: '#58a6ff', download: '#3fb689', music: '#f0883e', harddrive: '#8b949e' };
+function fmIco(name, size) {
+    size = size || 16;
+    if (FM_ICO_PATHS[name]) {
+        const c = FM_ICO_TINT[name] || 'currentColor';
+        return '<svg viewBox="0 0 16 16" width="' + size + '" height="' + size + '" style="display:block;flex:0 0 auto"><path d="' + FM_ICO_PATHS[name] + '" fill="' + c + '"/></svg>';
+    }
+    if (FM_ICO_COLOR[name]) {
+        return '<svg viewBox="0 0 16 16" width="' + size + '" height="' + size + '" style="display:block;flex:0 0 auto">' + FM_ICO_COLOR[name] + '</svg>';
+    }
+    return fmIco('folder', size);
+}
+
+let _fmTreeData = { qa: null, pc: null };
+
+async function fmLoadTree() {
+    // 左侧导航树数据：快速访问 + 此电脑盘符（与资源管理器左侧栏一致）
+    try {
+        if (!_fmTreeData.qa) {
+            const r = await fetch('/api/fs_list', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path: 'QuickAccess' }) });
+            _fmTreeData.qa = (await r.json()).dirs || [];
+        }
+        if (!_fmTreeData.pc) {
+            const r = await fetch('/api/fs_list', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path: 'ThisPC' }) });
+            _fmTreeData.pc = (await r.json()).drives || [];
+        }
+    } catch (e) {}
+    fmRenderTree();
+}
+
+function fmRenderTree() {
+    const tree = document.getElementById('fm_tree');
+    if (!tree) return;
+    tree.innerHTML = '';
+    const cur = _fmCurrent || '';
+    const mkItem = (icon, name, path, meta) => {
+        const el = document.createElement('div');
+        el.className = 'fm-tree-item';
+        // 高亮：当前路径恰为该节点，或其子目录内（前缀匹配）
+        const norm = path.replace(/\\+$/, '');
+        const active = cur === path || cur.replace(/\\+$/, '').startsWith(norm + '\\')
+            || (path === 'ThisPC' && cur !== 'QuickAccess' && cur !== '' && /^[A-Za-z]:/.test(cur));
+        if (active && path !== 'QuickAccess') el.classList.add('active');
+        el.innerHTML = `<span class="fm-ibox">${fmIco(icon, 16)}</span><span class="fm-tname">${name}</span>` + (meta ? `<span class="fm-tmeta">${meta}</span>` : '');
+        el.onclick = () => fmGo(path);
+        tree.appendChild(el);
+        if (el.classList.contains('active')) el.scrollIntoView({ block: 'nearest' });
+    };
+    const grp = (label) => {
+        const g = document.createElement('div');
+        g.className = 'fm-tree-group';
+        g.textContent = label;
+        tree.appendChild(g);
+    };
+    grp('快速访问');
+    (_fmTreeData.qa || []).forEach(item => {
+        if (item.path === 'ThisPC') return;  // 此电脑单列一组
+        mkItem(item.icon || 'folder', item.name, item.path);
+    });
+    grp('此电脑');
+    if (cur === 'QuickAccess') {
+        // 在快速访问根级时高亮组标题
+    }
+    (_fmTreeData.pc || []).forEach(drv => mkItem('harddrive', drv.name, drv.path,
+        (drv.meta || '').replace('总 ', '').replace(' GB', '')));
+}
+
+let _fmTarget = 'outdir';
+function openFolderModal(targetId) {
+    _fmTarget = targetId || 'outdir';
+    const cur = document.getElementById(_fmTarget).value.trim()
+        || localStorage.getItem('ff_last_outdir') || 'C:\\';
+    document.getElementById('folder_modal').style.display = 'flex';
+    fmLoadTree();
+    fmGo(cur);
+}
+function closeFolderModal() { document.getElementById('folder_modal').style.display = 'none'; }
+
+async function fmGo(path) {
+    try {
+        const r = await fetch('/api/fs_list', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path })
+        });
+        const d = await r.json();
+        if (!d.ok) { toast(d.error || '无法读取目录', 'err'); return; }
+        _fmCurrent = d.path;
+        _fmParent = d.parent;
+        fmSyncUpBtn();
+        fmRenderTree();
+        document.getElementById('fm_path').value = d.path;
+        document.getElementById('fm_selected_hint').textContent = '';
+        fmRenderCrumbs(d.path);
+        fmRenderDirs(d);
+    } catch (e) { toast('目录读取失败：' + e, 'err'); }
+}
+function fmRefresh() { if (_fmCurrent) fmGo(_fmCurrent); }
+function fmUp() { if (_fmParent) fmGo(_fmParent); }
+function fmGoTop() { fmGo('ThisPC'); }
+
+function fmSyncUpBtn() {
+    // 已到「此电脑」顶级时置灰「上级」按钮（避免误以为失灵）
+    const up = document.getElementById('fm_up');
+    if (up) {
+        up.disabled = !_fmParent;
+        up.style.opacity = _fmParent ? '1' : '0.35';
+        up.style.cursor = _fmParent ? 'pointer' : 'default';
+        up.title = _fmParent ? '' : '已在最高层级（此电脑）';
+    }
+}
+
+async function fmMkdir() {
+    const name = prompt('新文件夹名称：', '新建文件夹');
+    if (!name) return;
+    try {
+        const r = await fetch('/api/fs_mkdir', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: _fmCurrent, name })
+        });
+        const d = await r.json();
+        if (!d.ok) { toast(d.error || '创建失败', 'err'); return; }
+        fmRefresh();
+    } catch (e) { toast('创建失败：' + e, 'err'); }
+}
+
+function fmConfirm() {
+    const p = document.getElementById('fm_path').value.trim();
+    if (!p) { toast('请输入或选择目录', 'err'); return; }
+    document.getElementById(_fmTarget).value = p;
+    localStorage.setItem('ff_last_outdir', p);
+    closeFolderModal();
+    if (_fmTarget === 'fp_outdir') { liveFileParam(); }
+}
+
+function fmRenderCrumbs(path) {
+    const box = document.getElementById('fm_crumbs');
+    box.innerHTML = '';
+    const mkCrumb = (label, target, isCurrent, ico) => {
+        const span = document.createElement('span');
+        span.className = 'fm-crumb' + (isCurrent ? ' current' : '');
+        if (ico) {
+            const ic = document.createElement('span');
+            ic.className = 'fm-ibox';
+            ic.style.marginRight = '5px';
+            ic.innerHTML = fmIco(ico, 14);
+            span.appendChild(ic);
+        }
+        span.appendChild(document.createTextNode(label));
+        if (!isCurrent) span.onclick = () => fmGo(target);
+        return span;
+    };
+    const mkSep = () => {
+        const s = document.createElement('span');
+        s.textContent = '›';
+        s.className = 'fm-crumb-sep';
+        return s;
+    };
+    if (path === 'QuickAccess') {
+        box.appendChild(mkCrumb('快速访问', null, true, 'home'));
+        return;
+    }
+    box.appendChild(mkCrumb('快速访问', 'QuickAccess', false, 'home'));
+    box.appendChild(mkSep());
+    if (path === 'ThisPC') {
+        box.appendChild(mkCrumb('此电脑', null, true, 'desktop'));
+        return;
+    }
+    box.appendChild(mkCrumb('此电脑', 'ThisPC', false, 'desktop'));
+    box.appendChild(mkSep());
+    const segs = path.replace(/\\+$/g, '').split('\\').filter(Boolean);
+    let acc = '';
+    segs.forEach((s, i) => {
+        acc = (i === 0) ? s + '\\' : acc + s + '\\';
+        const last = i === segs.length - 1;
+        box.appendChild(mkCrumb(s, acc, last));
+        if (!last) box.appendChild(mkSep());
+    });
+}
+
+function fmRenderDirs(d) {
+    const list = document.getElementById('fm_list');
+    list.innerHTML = '';
+    const mkRow = (icon, name, meta, path, dbl) => {
+        const row = document.createElement('div');
+        row.className = 'fm-row';
+        row.innerHTML = `<span class="fm-ibox">${fmIco(icon, 16)}</span><span class="fm-name">${name}</span><span class="fm-meta">${meta}</span>`;
+        row.onclick = () => {
+            list.querySelectorAll('.fm-row.selected').forEach(r => r.classList.remove('selected'));
+            row.classList.add('selected');
+            document.getElementById('fm_path').value = path;
+        };
+        row.ondblclick = () => dbl();
+        list.appendChild(row);
+    };
+    if (d.drives && d.drives.length) {
+        d.drives.forEach(drv => mkRow('harddrive', drv.name, drv.meta || '', drv.path, () => fmGo(drv.path)));
+    }
+    d.dirs.forEach(dir => mkRow(dir.icon || 'folder', dir.name,
+        dir.files >= 0 ? `${dir.files} 项 · ${dir.mtime}` : (dir.mtime || ''),
+        dir.path, () => fmGo(dir.path)));
+    if (!d.dirs.length && !(d.drives && d.drives.length)) {
+        list.innerHTML = '<div class="fm-empty">（无子文件夹，可直接输入路径或新建）</div>';
+    }
+}
+
+// ═══════════════════════════════════════════════════════════
+// 日志轮询
+// ═══════════════════════════════════════════════════════════
+let _wasBusy = false;
+async function pollLogs() {
+    try {
+        const r = await fetch('/api/logs');
+        const logs = await r.json();
+        if (logs.length) {
+            const el = document.getElementById('log');
+            logs.forEach(l => {
+                let cls = '';
+                if (l.includes('✅')) cls = 'ok';
+                else if (l.includes('❌')) cls = 'err';
+                else if (l.includes('警告')) cls = 'warn';
+                else if (l.startsWith('[') && l.includes(']')) cls = '';
+                const timeMatch = l.match(/^\[\d{2}:\d{2}:\d{2}\]\s/);
+                const time = timeMatch ? timeMatch[0] : '';
+                const msg = timeMatch ? l.replace(timeMatch[0], '') : l;
+                const timeHtml = time ? `<span class="time">${time}</span> ` : '';
+                // insertAdjacentHTML 只解析新增片段，避免 innerHTML+= 每次重解析整个日志
+                el.insertAdjacentHTML('beforeend', cls
+                    ? `${timeHtml}<span class="${cls}">${msg}</span>\n`
+                    : `${timeHtml}${msg}\n`);
+            });
+            el.scrollTop = el.scrollHeight;
+        }
+        const s = await fetch('/api/status');
+        const d = await s.json();
+        if (d.busy) {
+            setBusy(true);
+            _wasBusy = true;
+        } else if (_wasBusy) {
+            // 忙碌→空闲：任务刚结束，屏幕中央弹出结果通知（服务端一次性消费）
+            setBusy(false);
+            const r = d.last_result;
+            if (r) toast((r.ok ? '✅ ' : '❌ ') + r.msg, r.ok ? 'ok' : 'err', true);
+            _wasBusy = false;
+        }
+    } catch (e) {}
+    setTimeout(pollLogs, 400);
+}
+
+// ═══════════════════════════════════════════════════════════
+// 导出预览弹窗：先生成临时内容网页展示，需要才下载
+// ═══════════════════════════════════════════════════════════
+let _exportData = { text: '', filename: 'export.txt', mime: 'text/plain', blob: null };
+
+// opts 为字符串时按 mime 处理（纯文本模式）；为 {html:true} 时按 HTML 渲染；
+// 为 {blob} 时下载二进制文件（如 XLSX），预览用 HTML 内容
+function showExport(title, content, filename, opts) {
+    if (typeof opts === 'string') opts = { mime: opts };
+    opts = opts || {};
+    _exportData = { text: opts.html ? '' : content, filename,
+                    mime: opts.mime || 'text/plain', blob: opts.blob || null };
+    document.getElementById('export_title').textContent = title;
+    const body = document.getElementById('export_content');
+    if (opts.html) body.innerHTML = content;
+    else body.textContent = content;
+    document.getElementById('export_modal').style.display = 'flex';
+}
+function closeExport() { document.getElementById('export_modal').style.display = 'none'; }
+function downloadExport() {
+    if (!_exportData.blob && !_exportData.text) { toast('没有可下载的内容', 'err'); return; }
+    const blob = _exportData.blob
+        || new Blob([_exportData.text], { type: _exportData.mime + ';charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = _exportData.filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+// 日志导出：读取当前日志 → 临时展示 → 可下载
+function exportLog() {
+    const text = document.getElementById('log').innerText.trim();
+    if (!text) { toast('日志为空', 'err'); return; }
+    const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    showExport('日志导出预览', text, `firstcoat_log_${ts}.txt`);
+}
+
+// 批量汇总表：收集所有已上传文件信息 → 临时表格展示 → 可下载 CSV
+async function generateBatchSummary() {
+    const ready = fileQueue.filter(f => f.serverPath);
+    if (!ready.length) { toast('请先上传文件', 'err'); return; }
+    toast(`正在汇总 ${ready.length} 个文件...`, 'ok');
+    const matLabel = getMatLabel();
+    const density = getDensity();
+    const rows = [];
+    for (const f of ready) {
+        let info = f.info;  // 优先复用上传时已缓存的模型信息，避免重复请求
+        if (!info) {
+            try {
+                const r = await fetch('/api/model_info', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ input: f.serverPath })
+                });
+                const d = await r.json();
+                info = d && d.info;
+            } catch (e) {}
+        }
+        if (info && info.name) {
+            const weight = info.volume_cm3 != null ? (info.volume_cm3 * density).toFixed(1) : '—';
+            rows.push([info.name,
+                `${info.extents[0]}×${info.extents[1]}×${info.extents[2]}`,
+                info.volume_cm3 != null ? info.volume_cm3 : '—',
+                weight,
+                info.watertight ? '是' : '否',
+                f.params ? '自定义' : '全局']);
+        } else {
+            rows.push([f.name, '—', '—', '—', '—', f.params ? '自定义' : '全局']);
+        }
+    }
+    // 真实 HTML 表格预览（单位随表头标注，耗材口径附说明）
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const header = ['文件名', '尺寸 (mm)', '体积 (cm³)', '耗材预估 (g)', '水密性', '参数来源'];
+    let html = '<table class="sum-table"><thead><tr>'
+        + header.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>';
+    rows.forEach(r => { html += '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>'; });
+    html += '</tbody></table>';
+    html += `<p class="sum-note">耗材预估(g) = 体积(cm³) × 当前耗材密度（${esc(matLabel)}，${density} g/cm³），仅计算模型实体本身、不含附着膜；<br>`
+        + '水密性：✓ = 网格封闭可正常打印；参数来源"自定义" = 该文件使用覆盖批处理的单独参数。</p>';
+    // XLSX 下载（后端生成：真实表格、单位表头、说明行、自适应列宽行高）
+    let blob = null;
+    try {
+        const r = await fetch('/api/summary_xlsx', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rows, material_label: `${matLabel} ${density} g/cm³` })
+        });
+        if (r.ok) blob = await r.blob();
+    } catch (e) {}
+    showExport(`批量汇总表（${rows.length} 个文件）`, html, 'firstcoat_summary.xlsx',
+               { blob, html: true });
+}
+
+loadCfg();
+renderFileList();
+initNameBuilder();
+pollLogs();
+</script>
+</body>
+</html>'''
+
+
+def _safe_local_path(p):
+    """仅允许本地盘符路径（如 C:\\xxx）、'ThisPC'（此电脑）、'QuickAccess'
+    （快速访问根级：桌面/文档/下载/此电脑的同级），拒绝 UNC 网络共享。
+    返回规范化路径或 None"""
+    import string
+    if not isinstance(p, str):
+        return None
+    p = p.replace('/', '\\').strip()
+    if p in ('', 'ThisPC', 'thispc'):
+        return 'ThisPC'
+    if p in ('QuickAccess', 'quickaccess'):
+        return 'QuickAccess'
+    if p.startswith('\\\\'):
+        return None  # UNC 网络共享
+    p = p.rstrip('\\') or '\\'
+    if len(p) >= 2 and p[0] in string.ascii_letters and p[1] == ':':
+        return p + '\\'
+    return None
+
+
+# ═══════════════════════════════════════════════════════════
+# 输出目录选择对话框（与「打开」文件对话框同款的 Common Item Dialog）
+# ═══════════════════════════════════════════════════════════
+# 说明：导入文件的对话框由浏览器（Chrome）弹出，网页受浏览器安全限制只能拿到
+# 文件内容、拿不到文件夹路径，所以输出目录必须由本服务进程自己弹对话框。
+# 主方案：ctypes 直调 IFileOpenDialog(FOS_PICKFOLDERS)——与导入对话框同一
+# Windows 接口（同一引擎、同一外观），进程内直接弹出，无外部依赖、接近即时。
+# 兜底方案：PowerShell + Add-Type(C#) 调同一接口（启动约 1-2s），ctypes 失败时回退。
+# GUID/vtable 取自 .NET Framework 生产源码 FileDialogNative.cs，与 pinvoke 双证一致。
+
+_PS_PICK_FOLDER = r'''
+$ErrorActionPreference = 'Stop'
+$cs = @'
+using System;
+using System.Runtime.InteropServices;
+
+namespace Picker
+{
+    public static class FolderPicker
+    {
+        [ComImport]
+        [Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellItem
+        {
+            void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+            void GetParent([MarshalAs(UnmanagedType.Interface)] out IShellItem ppsi);
+            void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+            void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+            void Compare([MarshalAs(UnmanagedType.Interface)] IShellItem psi, uint hint, out int piOrder);
+        }
+
+        [ComImport]
+        [Guid("d57c7288-d4ad-4768-be02-9d969532d960")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IFileOpenDialog
+        {
+            [PreserveSig] int Show(IntPtr parent);
+            void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+            void SetFileTypeIndex(uint iFileType);
+            void GetFileTypeIndex(out uint piFileType);
+            void Advise(IntPtr pfde, out uint pdwCookie);
+            void Unadvise(uint dwCookie);
+            void SetOptions(uint fos);
+            void GetOptions(out uint pfos);
+            void SetDefaultFolder([MarshalAs(UnmanagedType.Interface)] IShellItem psi);
+            void SetFolder([MarshalAs(UnmanagedType.Interface)] IShellItem psi);
+            void GetFolder([MarshalAs(UnmanagedType.Interface)] out IShellItem ppsi);
+            void GetCurrentSelection([MarshalAs(UnmanagedType.Interface)] out IShellItem ppsi);
+            void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+            void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
+            void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+            void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
+            void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
+            void GetResult([MarshalAs(UnmanagedType.Interface)] out IShellItem ppsi);
+            void AddPlace([MarshalAs(UnmanagedType.Interface)] IShellItem psi, int alignment);
+            void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
+            void Close(int hr);
+            void SetClientGuid(ref Guid guid);
+            void ClearClientData();
+            void SetFilter(IntPtr pFilter);
+            void GetResults(out IntPtr ppenum);
+            void GetSelectedItems(out IntPtr ppsai);
+        }
+
+        [ComImport]
+        [Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+        [ClassInterface(ClassInterfaceType.None)]
+        private class FileOpenDialogRCW
+        {
+        }
+
+        [ComImport]
+        [Guid("d57c7288-d4ad-4768-be02-9d969532d960")]
+        [CoClass(typeof(FileOpenDialogRCW))]
+        private interface NativeFileOpenDialog : IFileOpenDialog
+        {
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+        [return: MarshalAs(UnmanagedType.Interface)]
+        private static extern object SHCreateItemFromParsingName(
+            [MarshalAs(UnmanagedType.LPWStr)] string pszPath, IntPtr pbc, ref Guid riid);
+
+        private const uint FOS_NOCHANGEDIR = 0x8;
+        private const uint FOS_PICKFOLDERS = 0x20;
+        private const uint FOS_FORCEFILESYSTEM = 0x40;
+        private const uint SIGDN_FILESYSPATH = 0x80058000;
+        private const int ERROR_CANCELLED = unchecked((int)0x800704C7);
+
+        public static string PickFolder(string title, string folder)
+        {
+            NativeFileOpenDialog dlg = new NativeFileOpenDialog();
+            try
+            {
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    try
+                    {
+                        Guid siid = typeof(IShellItem).GUID;
+                        object item = SHCreateItemFromParsingName(folder, IntPtr.Zero, ref siid);
+                        if (item != null)
+                        {
+                            dlg.SetFolder((IShellItem)item);
+                            Marshal.ReleaseComObject(item);
+                        }
+                    }
+                    catch
+                    {
+                        // 初始目录无效则从默认位置打开，不阻断选择
+                    }
+                }
+                dlg.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
+                if (!string.IsNullOrEmpty(title))
+                {
+                    dlg.SetTitle(title);
+                }
+                int hr = dlg.Show(IntPtr.Zero);
+                if (hr == ERROR_CANCELLED)
+                {
+                    return null;
+                }
+                if (hr != 0)
+                {
+                    throw new COMException("IFileOpenDialog::Show failed", hr);
+                }
+                IShellItem result;
+                dlg.GetResult(out result);
+                string path;
+                result.GetDisplayName(SIGDN_FILESYSPATH, out path);
+                return path;
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(dlg);
+            }
+        }
+    }
+}
+'@
+try {
+    Add-Type -TypeDefinition $cs
+    $title = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__TITLE_B64__'))
+    $init  = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__INIT_B64__'))
+    $p = [Picker.FolderPicker]::PickFolder($title, $init)
+    if ($null -ne $p) {
+        [Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($p)))
+    }
+} catch {
+    [Console]::Error.Write($_.Exception.Message)
+    exit 1
+}
+'''
+
+
+def _pick_folder_powershell(title='选择输出目录', init_dir=None):
+    """兜底方案：PowerShell + Add-Type(C#) 调 IFileOpenDialog(FOS_PICKFOLDERS)。
+    与 ctypes 主方案同一 Windows 接口，但需启动 PowerShell 并编译 C#（约 1-2s）。
+    路径经 Base64 传入/传出，规避引号与编码问题。
+    返回选中路径；用户取消返回 None；失败抛异常由调用方兜底。"""
+    if os.name != 'nt':
+        raise RuntimeError('仅 Windows 支持文件夹选择对话框')
+    import base64
+    import subprocess
+    import tempfile
+
+    def _b64(s):
+        return base64.b64encode(s.encode('utf-8')).decode('ascii')
+
+    ps = (_PS_PICK_FOLDER
+          .replace('__TITLE_B64__', _b64(title))
+          .replace('__INIT_B64__', _b64(init_dir or '')))
+    fd, ps1 = tempfile.mkstemp(suffix='.ps1', prefix='ff_pick_', dir=tempfile.gettempdir())
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8-sig') as f:
+            f.write(ps)
+        out = subprocess.run(
+            ['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy',
+             'Bypass', '-WindowStyle', 'Hidden', '-File', ps1],
+            capture_output=True, timeout=600)
+    finally:
+        try:
+            os.unlink(ps1)
+        except OSError:
+            pass
+    if out.returncode != 0:
+        raise RuntimeError('文件夹对话框失败: '
+                           + out.stderr.decode('gbk', 'ignore').strip()[:300])
+    token = out.stdout.decode('ascii', 'ignore').strip().splitlines()
+    if not token:
+        return None  # 用户取消或无输出
+    try:
+        path = base64.b64decode(token[0]).decode('utf-8')
+    except Exception:
+        path = token[0]
+    return path or None
+
+
+def _pick_folder_ctypes(title='选择输出目录', init_dir=None):
+    """主方案：ctypes 直调 IFileOpenDialog(FOS_PICKFOLDERS) 弹文件夹选择对话框。
+
+    与导入文件对话框同一 Windows 接口（Common Item Dialog），进程内直接创建，
+    无 PowerShell 启动/编译开销，接近即时弹出。vtable 顺序与 GUID 同 .NET
+    Framework FileDialogNative.cs（生产验证）+ pinvoke 双证。
+    返回选中路径；用户取消返回 None；失败抛异常由调用方回退 PowerShell 方案。
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class _GUID(ctypes.Structure):
+        _fields_ = [('Data1', wintypes.DWORD), ('Data2', wintypes.WORD),
+                    ('Data3', wintypes.WORD), ('Data4', ctypes.c_char * 8)]
+
+    def _g(s):
+        d = s.replace('-', '')
+        g = _GUID()
+        g.Data1 = int(d[0:8], 16)
+        g.Data2 = int(d[8:12], 16)
+        g.Data3 = int(d[12:16], 16)
+        g.Data4 = bytes.fromhex(d[16:32])
+        return g
+
+    _H = ctypes.c_long
+    _P = ctypes.c_void_p
+    _PG = ctypes.POINTER(_GUID)
+    _PP = ctypes.POINTER(_P)
+    _LPWSTR = wintypes.LPWSTR
+    _PSTR = ctypes.POINTER(_LPWSTR)
+    _DW = wintypes.DWORD
+
+    # vtable 顺序（含 IUnknown 前三项）与 .NET Framework FileDialogNative.cs 一致
+    dlg_specs = [
+        ('QueryInterface', _H, _P, _PG, _PP),
+        ('AddRef', _H, _P),
+        ('Release', _H, _P),
+        ('Show', _H, _P, wintypes.HWND),
+        ('SetFileTypes', _H, _P, wintypes.UINT, _P),
+        ('SetFileTypeIndex', _H, _P, wintypes.UINT),
+        ('GetFileTypeIndex', _H, _P, ctypes.POINTER(wintypes.UINT)),
+        ('Advise', _H, _P, _P, ctypes.POINTER(_DW)),
+        ('Unadvise', _H, _P, _DW),
+        ('SetOptions', _H, _P, _DW),
+        ('GetOptions', _H, _P, ctypes.POINTER(_DW)),
+        ('SetDefaultFolder', _H, _P, _P),
+        ('SetFolder', _H, _P, _P),
+        ('GetFolder', _H, _P, _PP),
+        ('GetCurrentSelection', _H, _P, _PP),
+        ('SetFileName', _H, _P, _LPWSTR),
+        ('GetFileName', _H, _P, _PSTR),
+        ('SetTitle', _H, _P, _LPWSTR),
+        ('SetOkButtonLabel', _H, _P, _LPWSTR),
+        ('SetFileNameLabel', _H, _P, _LPWSTR),
+        ('GetResult', _H, _P, _PP),
+        ('AddPlace', _H, _P, _P, ctypes.c_int),
+        ('SetDefaultExtension', _H, _P, _LPWSTR),
+        ('Close', _H, _P, _H),
+        ('SetClientGuid', _H, _P, _PG),
+        ('ClearClientData', _H, _P),
+        ('SetFilter', _H, _P, _P),
+        ('GetResults', _H, _P, _PP),
+        ('GetSelectedItems', _H, _P, _PP),
+    ]
+    item_specs = [
+        ('QueryInterface', _H, _P, _PG, _PP),
+        ('AddRef', _H, _P),
+        ('Release', _H, _P),
+        ('BindToHandler', _H, _P, _P, _PG, _PG, _PP),
+        ('GetParent', _H, _P, _PP),
+        ('GetDisplayName', _H, _P, _DW, _PSTR),
+        ('GetAttributes', _H, _P, _DW, ctypes.POINTER(_DW)),
+        ('Compare', _H, _P, _P, _DW, ctypes.POINTER(ctypes.c_int)),
+    ]
+    DlgVtbl = type('DlgVtbl', (ctypes.Structure,),
+                   {'_fields_': [(n, ctypes.WINFUNCTYPE(rt, *at)) for n, rt, *at in dlg_specs]})
+    ItemVtbl = type('ItemVtbl', (ctypes.Structure,),
+                    {'_fields_': [(n, ctypes.WINFUNCTYPE(rt, *at)) for n, rt, *at in item_specs]})
+
+    class _Com:
+        def __init__(self, ptr, vtbl):
+            self._p = ptr
+            self._v = ctypes.cast(ctypes.cast(ptr, _PP).contents,
+                                  ctypes.POINTER(vtbl)).contents
+
+        def release(self):
+            try:
+                self._v.Release(self._p)
+            except Exception:
+                pass
+
+    ole32 = ctypes.windll.ole32
+    shell32 = ctypes.windll.shell32
+    ole32.CoCreateInstance.argtypes = [_PG, _P, wintypes.ULONG, _PG, _PP]
+    ole32.CoCreateInstance.restype = _H
+    ole32.CoInitializeEx.argtypes = [_P, wintypes.DWORD]
+    ole32.CoInitializeEx.restype = _H
+    ole32.CoUninitialize.restype = None
+    ole32.CoTaskMemFree.argtypes = [_P]
+    shell32.SHCreateItemFromParsingName.argtypes = [wintypes.LPCWSTR, _P, _PG, _PP]
+    shell32.SHCreateItemFromParsingName.restype = _H
+
+    CLSCTX_INPROC_SERVER = 1
+    COINIT_MULTITHREADED = 0
+    FOS_NOCHANGEDIR = 0x8
+    FOS_FORCEFILESYSTEM = 0x40
+    FOS_PICKFOLDERS = 0x20
+    SIGDN_FILESYSPATH = 0x80058000
+    HRESULT_CANCELLED = 0x800704C7
+
+    ole32.CoInitializeEx(None, COINIT_MULTITHREADED)
+    dlg = None
+    try:
+        iid = _g('d57c7288-d4ad-4768-be02-9d969532d960')   # IID_IFileOpenDialog
+        clsid = _g('DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7')  # CLSID_FileOpenDialog
+        ptr = _P()
+        hr = ole32.CoCreateInstance(ctypes.byref(clsid), None, CLSCTX_INPROC_SERVER,
+                                    ctypes.byref(iid), ctypes.byref(ptr))
+        if hr & 0x80000000:
+            raise RuntimeError(f'CoCreateInstance 失败: 0x{hr & 0xFFFFFFFF:08x}')
+        dlg = _Com(ptr, DlgVtbl)
+
+        if init_dir:
+            # 初始目录：SHCreateItemFromParsingName 造 IShellItem 后 SetFolder
+            iid_item = _g('43826D1E-E718-42EE-BC55-A1E261C37BFE')  # IID_IShellItem
+            item_ptr = _P()
+            hr2 = shell32.SHCreateItemFromParsingName(
+                init_dir, None, ctypes.byref(iid_item), ctypes.byref(item_ptr))
+            if not (hr2 & 0x80000000) and item_ptr:
+                item = _Com(item_ptr, ItemVtbl)
+                dlg._v.SetFolder(dlg._p, item_ptr)
+                item.release()
+
+        dlg._v.SetOptions(dlg._p, FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR)
+        dlg._v.SetTitle(dlg._p, title)
+        hr = dlg._v.Show(dlg._p, None)
+        if hr & 0x80000000:
+            if hr & 0xFFFFFFFF == HRESULT_CANCELLED:
+                return None  # 用户取消
+            raise RuntimeError(f'IFileOpenDialog::Show 失败: 0x{hr & 0xFFFFFFFF:08x}')
+        result = _P()
+        dlg._v.GetResult(dlg._p, ctypes.byref(result))
+        if not result:
+            return None
+        item = _Com(result, ItemVtbl)
+        path_ptr = _LPWSTR()
+        item._v.GetDisplayName(item._p, SIGDN_FILESYSPATH, ctypes.byref(path_ptr))
+        path = ctypes.wstring_at(path_ptr)
+        ole32.CoTaskMemFree(path_ptr)
+        item.release()
+        return path or None
+    finally:
+        if dlg is not None:
+            dlg.release()
+        ole32.CoUninitialize()
+
+
+def _pick_folder_dialog(title='选择输出目录', init_dir=None):
+    """弹出文件夹选择对话框（与导入文件对话框同一 Windows 接口、同一外观）。
+
+    首选 ctypes 直调 IFileOpenDialog（即时弹出）；失败回退 PowerShell 方案；
+    再失败由前端回退手动输入。返回选中路径；用户取消返回 None。"""
+    if os.name != 'nt':
+        raise RuntimeError('仅 Windows 支持文件夹选择对话框')
+    try:
+        return _pick_folder_ctypes(title, init_dir)
+    except Exception:
+        return _pick_folder_powershell(title, init_dir)
+
+
+# ═══════════════════════════════════════════════════════════
+# 批量汇总表 XLSX 导出（真实表格、单位标注、自适应列宽行高）
+# ═══════════════════════════════════════════════════════════
+
+def _disp_width(s):
+    """显示宽度：CJK 全角字符计 2，其他计 1（用于列宽自适应）"""
+    return sum(2 if ord(ch) > 0x2E7F else 1 for ch in str(s))
+
+
+def _build_summary_xlsx(rows, material_label=''):
+    """生成批量汇总表 XLSX 字节流。
+    rows: [[文件名, 尺寸mm, 体积cm3, 耗材g, 水密性, 参数来源], ...]
+    列宽按内容最大显示宽度自适应，行高固定适中值。"""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    headers = ['文件名', '尺寸 (mm)', '体积 (cm³)', '耗材预估 (g)', '水密性', '参数来源']
+    thin = Side(style='thin', color='999999')
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    center = Alignment(horizontal='center', vertical='center')
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = '批量汇总表'
+
+    # 表头
+    for c, h in enumerate(headers, 1):
+        cell = ws.cell(row=1, column=c, value=h)
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill('solid', fgColor='2B5B8A')
+        cell.border = border
+        cell.alignment = center
+    ws.row_dimensions[1].height = 24  # 表头行高
+
+    # 数据行
+    for r, row in enumerate(rows, 2):
+        for c, val in enumerate(row, 1):
+            cell = ws.cell(row=r, column=c, value=val)
+            cell.border = border
+            cell.alignment = center
+        ws.row_dimensions[r].height = 20  # 数据行高
+
+    # 说明行（耗材口径等）
+    note_row = len(rows) + 2
+    note = ('说明：耗材预估(g) = 体积(cm³) × 当前耗材密度'
+            + (f'（{material_label}）' if material_label else '')
+            + '，仅计算模型实体本身、不含附着膜；'
+              '水密性=模型网格是否封闭（✓ 封闭可正常打印）；'
+              '参数来源"自定义"=该文件使用覆盖批处理的单独参数。')
+    ws.cell(row=note_row, column=1, value=note).font = Font(color='666666', italic=True)
+    ws.merge_cells(start_row=note_row, start_column=1, end_row=note_row, end_column=len(headers))
+
+    # 列宽自适应：表头与数据取最大显示宽度 + 边距
+    for c in range(1, len(headers) + 1):
+        w = _disp_width(headers[c - 1])
+        for r, row in enumerate(rows, 2):
+            if c - 1 < len(row):
+                w = max(w, _disp_width(row[c - 1]))
+        ws.column_dimensions[get_column_letter(c)].width = w + 4
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+# ═══════════════════════════════════════════════════════════
+# HTTP 服务器
+# ═══════════════════════════════════════════════════════════
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _json(self, data):
+        b = json.dumps(data, ensure_ascii=False).encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        path = self.path.split('?')[0]
+        if path == '/':
+            b = HTML_PAGE.encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(b)))
+            self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+            self.send_header('Pragma', 'no-cache')
+            self.send_header('Expires', '0')
+            self.end_headers()
+            self.wfile.write(b)
+        elif path == '/api/logs':
+            self._json(app.get_logs())
+        elif path in ('/api/config', '/api/status'):
+            self._json(app.get_status())
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def do_POST(self):
+        try:
+            ln = int(self.headers.get('Content-Length', 0))
+        except (TypeError, ValueError):
+            self._json({"error": "请求格式错误"})
+            return
+        if ln < 0:
+            self._json({"error": "请求格式错误"})
+            return
+
+        # ── 文件上传 ──
+        if self.path == '/api/upload':
+            # 只保留文件名部分，防止路径分隔符逃逸出临时目录
+            raw_name = Path(urllib.parse.unquote(self.headers.get('X-Filename', 'upload.stl'))).name or 'upload.stl'
+            data = self.rfile.read(ln)
+            if not data:
+                self._json({"error": "空文件"})
+                return
+            tmp_path = os.path.join(tempfile.gettempdir(), raw_name)
+            with open(tmp_path, 'wb') as f:
+                f.write(data)
+            # 后台预热底面截面缓存（默认朝向+默认层高），用户预览/生成时直接命中
+            threading.Thread(target=_warm_footprint, args=(tmp_path,), daemon=True).start()
+            self._json({"ok": True, "path": tmp_path, "name": raw_name, "size": ln})
+            return
+
+        body = json.loads(self.rfile.read(ln) or b'{}')
+
+        # ── 单文件生成 ──
+        if self.path == '/api/run':
+            inp = body.get('input', '')
+            outdir = body.get('output_dir', '')
+            cfg = body.get('cfg', {})
+            if not inp or not os.path.isfile(inp):
+                self._json({"error": "文件不存在"})
+                return
+            out = outdir or str(Path(inp).parent)
+            os.makedirs(out, exist_ok=True)
+            fmt = cfg.get('output_fmt', 'stl')
+            outpath = os.path.join(out, render_out_name(Path(inp).stem, fmt,
+                                                        cfg.get('out_name_fmt', ''),
+                                                        Path(inp).name,
+                                                        name_params_from_cfg(cfg)))
+            r = app.run(inp, outpath, cfg)
+            self._json(r)
+
+        # ── 批量处理 ──
+        elif self.path == '/api/run_batch':
+            files = body.get('files', [])
+            outdir = body.get('output_dir', '')
+            cfg = body.get('cfg', {})
+            if not outdir:
+                self._json({"error": "请指定输出目录"})
+                return
+            # 验证所有文件存在
+            for f in files:
+                if not os.path.isfile(f.get('path', '')):
+                    self._json({"error": f"文件不存在: {f.get('path','')}"})
+                    return
+            r = app.run_batch(files, outdir, cfg)
+            self._json(r)
+
+        # ── 覆膜截面预览（投影模式） ──
+        elif self.path == '/api/preview_section':
+            inp = body.get('input', '')
+            orient = body.get('orientation', 'original')
+            try:
+                layer = max(0.2, float(body.get('thickness', 0.2)))
+                outward = max(0.0, float(body.get('outward', 7.0)))
+                skip_small = max(0.0, float(body.get('skip_small', 0) or 0))
+                skip_large = max(0.0, float(body.get('skip_large', 0) or 0))
+            except (TypeError, ValueError):
+                self._json({"error": "参数格式错误"})
+                return
+            fill_holes = body.get('fill_holes', True)
+            mode = body.get('mode', 'hull')
+            if not inp or not os.path.isfile(inp):
+                self._json({"error": "文件不存在"})
+                return
+            bed_w = max(0.0, float(body.get('bed_w', 0) or 0))
+            bed_d = max(0.0, float(body.get('bed_d', 0) or 0))
+            try:
+                section = build_preview_section(inp, orient, layer, outward, fill_holes, mode, skip_small, skip_large, bed_w, bed_d)
+                film_area = section.pop('film_area', 0)
+                model_area = section.pop('model_area', 0)
+                layer_h = section.pop('layer', 0.2)
+                film_bounds = section.pop('film_bounds', None)
+                bed_warning = section.pop('bed_warning', None)
+                self._json({"ok": True, "section": section, "orientation": orient,
+                            "film_area": film_area, "model_area": model_area, "layer": layer_h,
+                            "film_bounds": film_bounds, "bed_warning": bed_warning})
+            except Exception as e:
+                # AssertionError 等异常 str(e) 为空，退回异常类名避免前端拿到空错误信息
+                self._json({"error": str(e) or type(e).__name__})
+
+        # ── 模型信息 ──
+        elif self.path == '/api/model_info':
+            inp = body.get('input', '')
+            if not inp or not os.path.isfile(inp):
+                self._json({"error": "文件不存在"})
+                return
+            self._json(app.model_info(inp))
+
+        # ── 输出目录选择对话框（系统对话框兜底） ──
+        elif self.path == '/api/pick_folder':
+            try:
+                p = _pick_folder_dialog('选择输出目录', body.get('init_dir') or None)
+                self._json({"ok": True, "path": p})  # 取消时 path=null
+            except Exception as e:
+                self._json({"error": str(e) or type(e).__name__})
+
+        # ── 页面内文件夹选择器：列目录（只读，拒绝 UNC 网络路径） ──
+        # path 为 'ThisPC' 时返回全部本地磁盘（此电脑视图，可切换盘符）
+        elif self.path == '/api/fs_list':
+            import ctypes
+            import string
+            p = _safe_local_path(body.get('path', ''))
+            if not p:
+                self._json({"error": "路径无效或不允许网络共享"})
+                return
+            try:
+                if p == 'QuickAccess':
+                    # 快速访问根级：桌面/文档/下载/…/用户主目录 + 此电脑（同级）
+                    # 与 Windows 资源管理器「此电脑」的同级层级一致；不列网络位置
+                    up = os.path.expandvars(r'%USERPROFILE%')
+                    items = []
+                    for label, sub, ico in [('桌面', 'Desktop', 'desktop'),
+                                            ('文档', 'Documents', 'page'),
+                                            ('下载', 'Downloads', 'download'),
+                                            ('图片', 'Pictures', 'photo'),
+                                            ('音乐', 'Music', 'music'),
+                                            ('视频', 'Videos', 'video')]:
+                        full = os.path.join(up, sub)
+                        if os.path.isdir(full):
+                            items.append({'name': label, 'path': full,
+                                          'mtime': '', 'files': -1, 'icon': ico})
+                    home = os.path.basename(up) or '用户'
+                    items.append({'name': home, 'path': up, 'mtime': '', 'files': -1,
+                                  'icon': 'contact'})
+                    items.append({'name': '此电脑', 'path': 'ThisPC',
+                                  'mtime': '全部磁盘', 'files': -1, 'icon': 'desktop'})
+                    self._json({"ok": True, 'path': 'QuickAccess', 'parent': None,
+                                'dirs': items, 'drives': None})
+                    return
+                if p == 'ThisPC':
+                    drives = []
+                    for c in string.ascii_uppercase:
+                        drv = f"{c}:\\"
+                        dt = ctypes.windll.kernel32.GetDriveTypeW(drv)
+                        # 3=本地磁盘 4=可移动磁盘；均列出，网络/光驱/无媒体不列
+                        if dt not in (3, 4):
+                            continue
+                        total = ctypes.c_ulonglong()
+                        free = ctypes.c_ulonglong()
+                        ctypes.windll.kernel32.GetDiskFreeSpaceExW(
+                            drv, ctypes.byref(total), None, ctypes.byref(free))
+                        drives.append({
+                            'name': ('本地磁盘 (' + c + '):' if dt == 3 else '可移动磁盘 (' + c + '):'),
+                            'path': drv,
+                            'meta': f"总 {round(total.value / 1024**3, 1)} GB · 可用 {round(free.value / 1024**3, 1)} GB"})
+                    # 此电脑还有同级（桌面/文档/下载…），上级 = 快速访问根级
+                    self._json({"ok": True, 'path': 'ThisPC', 'parent': 'QuickAccess',
+                                'dirs': [], 'drives': drives})
+                    return
+                if not os.path.isdir(p):
+                    self._json({"error": "目录不存在"})
+                    return
+                entries = []
+                for name in sorted(os.listdir(p), key=str.lower):
+                    full = os.path.join(p, name)
+                    if not os.path.isdir(full):
+                        continue
+                    try:
+                        st = os.stat(full)
+                        cnt = 0
+                        with os.scandir(full) as it:
+                            for _ in it:
+                                cnt += 1
+                                if cnt >= 999:
+                                    break
+                        entries.append({'name': name, 'path': full,
+                                        'mtime': time.strftime('%Y-%m-%d %H:%M',
+                                                                time.localtime(st.st_mtime)),
+                                        'files': cnt})
+                    except OSError:
+                        entries.append({'name': name, 'path': full, 'mtime': '', 'files': 0})
+                # 盘符根的上级 = 此电脑（可切盘符）；否则逐级向上
+                parent = 'ThisPC' if len(p.rstrip('\\')) == 2 else os.path.dirname(p.rstrip('\\'))
+                self._json({"ok": True, 'path': p, 'parent': parent,
+                            'dirs': entries, 'drives': None})
+            except Exception as e:
+                self._json({"error": str(e) or type(e).__name__})
+
+        # ── 页面内文件夹选择器：新建文件夹 ──
+        elif self.path == '/api/fs_mkdir':
+            p = _safe_local_path(body.get('path', ''))
+            name = (body.get('name') or '').strip()
+            if not p or not name or '\\' in name or '/' in name or name in ('.', '..'):
+                self._json({"error": "参数错误"})
+                return
+            full = os.path.join(p, name)
+            try:
+                os.mkdir(full)
+                self._json({"ok": True, 'path': full})
+            except OSError as e:
+                self._json({"error": str(e)})
+
+        # ── 批量汇总表 XLSX 导出 ──
+        elif self.path == '/api/summary_xlsx':
+            rows = body.get('rows', [])
+            if not rows:
+                self._json({"error": "无数据"})
+                return
+            try:
+                data = _build_summary_xlsx(rows, body.get('material_label', ''))
+            except Exception as e:
+                self._json({"error": str(e) or type(e).__name__})
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/octet-stream')
+            self.send_header('Content-Disposition', 'attachment; filename="firstcoat_summary.xlsx"')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        # ── 配置导入 ──
+        elif self.path == '/api/config_import':
+            cfg = body.get('config', {})
+            if isinstance(cfg, dict):
+                app.cfg.update({k: v for k, v in cfg.items() if k in app.cfg})
+                app._save()
+            self._json({"ok": True})
+
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+
+def main():
+    print(f"FirstCoat v{VERSION} — 首层附着膜生成器")
+    print(f"打开浏览器: http://localhost:{PORT}")
+    print(f"按 Ctrl+C 停止服务")
+    try:
+        httpd = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+    except OSError as e:
+        print(f"端口 {PORT} 被占用或无法启动：{e}")
+        input("按回车退出...")
+        sys.exit(1)
+    httpd.daemon_threads = True  # 工作线程设为守护，Ctrl+C 时可干净退出
+    webbrowser.open(f'http://localhost:{PORT}')
+    httpd.serve_forever()
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,22 @@
+# Core geometry stack (versions verified against the bundled runtime)
+numpy>=2.0
+trimesh>=5.2
+shapely>=2.0
+mapbox-earcut
+scipy>=1.13
+manifold3d>=4.0
+networkx>=3.3
+lxml>=5.0
+# Extra format support (all open, non-proprietary, bundlable):
+# DAE needs pycollada; BINVOX needs charset-normalizer;
+# STEP/IGES need cadquery-ocp (novtk variant, no VTK dependency) + cadquery 2.5.1
+pycollada
+charset-normalizer
+cadquery-ocp-novtk
+cadquery==2.5.1
+# Batch summary XLSX export (auto-fitting columns/rows)
+openpyxl
+# binvox non-manifold fallback: marching-cubes rebuild (keeps manifold watertight
+# when voxel diagonal contact breaks the block mesh)
+scikit-image>=0.24
+# Runtime tested with: Python 3.11+
