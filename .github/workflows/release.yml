@@ -38,12 +38,28 @@ jobs:
 
       - name: Create release notes
         run: |
-          echo "## Downloads" >> $GITHUB_EVENT_PATH
-          echo "" >> $GITHUB_EVENT_PATH
-          echo "Portable editions (bundled runtime, unzip & double-click):" >> $GITHUB_EVENT_PATH
-          echo "- FirstCoat-v${{ github.ref_name }}-win64-full-zh-CN.zip" >> $GITHUB_EVENT_PATH
-          echo "- FirstCoat-v${{ github.ref_name }}-win64-STL-only-zh-CN.zip" >> $GITHUB_EVENT_PATH
-          echo "- FirstCoat-v${{ github.ref_name }}-win64-full-en-US.zip" >> $GITHUB_EVENT_PATH
-          echo "- FirstCoat-v${{ github.ref_name }}-win64-STL-only-en-US.zip" >> $GITHUB_EVENT_PATH
-          echo "Portable ZIPs with bundled runtime are built locally via build_variants.py and attached to the release by the maintainer." >> $GITHUB_EVENT_PATH
+          # NOTE: appending to $GITHUB_EVENT_PATH does NOT create release notes -
+          # it is only a read-only copy of the trigger payload. Write a real notes
+          # file and publish it as an artifact; the maintainer reuses it when
+          # attaching the locally built ZIPs to the GitHub release.
+          $ref = $env:GITHUB_REF_NAME  # already includes the leading 'v' (tag is v*)
+          $notes = @"
+          ## Downloads
+
+          Portable editions (bundled runtime, unzip & double-click):
+
+          - FirstCoat-$ref-win64-full-zh-CN.zip
+          - FirstCoat-$ref-win64-STL-only-zh-CN.zip
+          - FirstCoat-$ref-win64-full-en-US.zip
+          - FirstCoat-$ref-win64-STL-only-en-US.zip
+
+          Portable ZIPs with bundled runtime are built locally via build_variants.py and attached to the release by the maintainer.
+          "@
+          [IO.File]::WriteAllText("release-notes.md", $notes, [Text.UTF8Encoding]::new($false))
         shell: pwsh
+
+      - name: Upload release notes
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-coat-release-notes
+          path: release-notes.md

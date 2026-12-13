@@ -121,11 +121,47 @@ def run_script_checks():
           'import numpy,trimesh,shapely,manifold3d' in en)
 
 
+def run_workflow_checks():
+    """Release workflow 守卫（第 31 轮修复）：
+    - release notes 步骤不得再追加 $GITHUB_EVENT_PATH——那只是本地事件负载
+      副本，对 GitHub Release 无任何作用（第 31 轮修复的空操作反模式）。
+    - notes 必须落成真实文件 release-notes.md 并作为 artifact 上传，
+      供维护者手动附带本地构建的 ZIP 时复用。
+    - 资产名模板不得出现双 v（GITHUB_REF_NAME 已含前导 v，如 v1.0.1）。
+    - PyYAML 可用时额外做整文件解析与步骤存在性校验。"""
+    path = os.path.join(ROOT, '.github', 'workflows', 'release.yml')
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
+    check('release.yml no GITHUB_EVENT_PATH write',
+          '>> $GITHUB_EVENT_PATH' not in text)
+    check('release.yml writes notes file',
+          'release-notes.md' in text)
+    check('release.yml uploads notes artifact',
+          'first-coat-release-notes' in text)
+    check('release.yml no double-v asset name',
+          'FirstCoat-v$ref' not in text
+          and 'FirstCoat-v${{ github.ref_name }}' not in text)
+    try:
+        import yaml
+    except ImportError:
+        return  # CI 未装 PyYAML 时仅以文本守卫为准
+    d = yaml.safe_load(text)
+    names = [s.get('name', s.get('uses', ''))
+             for s in d['jobs']['verify-and-package']['steps']]
+    check('release.yml parses, notes steps present',
+          'Create release notes' in names
+          and 'Upload release notes' in names)
+
+
 def main():
     try:
         run_script_checks()
     except Exception as e:  # noqa: BLE001
         check('script checks exception', False, repr(e))
+    try:
+        run_workflow_checks()
+    except Exception as e:  # noqa: BLE001
+        check('workflow checks exception', False, repr(e))
     for name in ('M1', 'M2', 'M3'):
         try:
             run_one(name)
