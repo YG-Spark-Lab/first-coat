@@ -77,13 +77,20 @@ def sha256_file(p):
     return h.hexdigest()
 
 
-LAUNCHER = (
-    '@echo off\r\nchcp 65001 >nul\r\n'
-    'rem Prefer system Python; fall back to the bundled runtime.\r\n'
-    'where python >nul 2>&1\r\n'
-    'if %errorlevel%==0 (\r\n    python "%~dp0{tgt}"\r\n) else (\r\n'
-    '    "%~dp0runtime\\python.exe" "%~dp0{tgt}"\r\n)\r\n'
-)
+def make_launcher(tgt):
+    """Generate the edition's run.bat from the checked-in run.bat.
+
+    Deriving the bundled launcher from the repo copy keeps a single source of
+    truth: fixes to run.bat (e.g. the Microsoft Store python-alias import
+    probe) are picked up by every rebuilt edition instead of silently shipping
+    a stale embedded template. Only the target script name differs per edition.
+    newline='' preserves the file's CRLF line endings exactly (no BOM, ASCII).
+    open() is used instead of Path.read_text/write_text because their newline
+    parameter only exists on much newer Python versions.
+    """
+    with open(ROOT / 'run.bat', 'r', encoding='utf-8', newline='') as f:
+        text = f.read()
+    return text.replace('%APP_DIR%firstcoat.py', '%APP_DIR%' + tgt)
 
 
 def build_edition(name, code_file, zh, runtime_src):
@@ -103,7 +110,8 @@ def build_edition(name, code_file, zh, runtime_src):
             shutil.copy2(src, stage / f)
     shutil.copy2(ROOT / ('README.zh-CN.md' if zh else 'README.md'),
                  stage / ('说明.txt' if zh else 'README.txt'))
-    (stage / 'run.bat').write_text(LAUNCHER.format(tgt=tgt), encoding='utf-8')
+    with open(stage / 'run.bat', 'w', encoding='utf-8', newline='') as f:
+        f.write(make_launcher(tgt))
 
     if runtime_src:
         print('  copying runtime (539MB)...')
