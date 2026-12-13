@@ -164,6 +164,14 @@ BINVOX is voxel-rebuilt, with up to half-a-voxel of inherent quantization error.
 
 Full parameter reference: [User Guide](docs/USAGE.en-US.md).
 
+## FAQ / Known issues
+
+- **Port in use / page won't open?** The default port is 18790. Most often a previous command-window is still running — check the taskbar for another FirstCoat window and reuse it; for a real conflict, set the `FF_PORT` environment variable to a different port before launching.
+- **BINVOX accuracy?** Voxel formats have an inherent half-voxel error. When voxels touch only at edges/corners (non-manifold), the tool automatically rebuilds via marching cubes and trims back to the exact bounding box — error ≤ half a voxel, a format-specific limit.
+- **STEP/IGES accuracy?** CAD solids are tessellated with the OCC kernel at 0.1 mm linear deviation (the same precision slicers commonly use), keeping volume error within ±0.5%; loose IGES surfaces are sewn first automatically.
+- **"No cross-section found" on generation?** The model may be too small (normalized units) or poorly oriented — try a different orientation preset, or check that the mesh is watertight.
+- **Windows only?** The portable zips ship a win64 runtime; the code itself is cross-platform, and Linux/macOS support is on the roadmap.
+
 ## Roadmap
 
 - [ ] Nightly build channel
