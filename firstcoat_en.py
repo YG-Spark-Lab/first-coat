@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MIT License. Copyright (c) 2026 y.g.zhao.666@gmail.com
+MIT License. Copyright (c) 2026 YG-Spark-Lab
 
 FirstCoat — First-Layer Adhesion Film Generator v1.0.0 (Web UI)
 Starts a local server; the UI opens in your browser.

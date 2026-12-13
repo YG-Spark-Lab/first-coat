@@ -7,7 +7,7 @@ FirstCoat — 首层附着膜生成器 v1.0.0 (Web UI)
 核心功能：在 STL/3MF/OBJ 等模型的底面生成一层薄附着膜，替代筏层(raft)。
 扩展功能：打印朝向预设、模型信息面板、批量处理、多格式输出。
 
-MIT License. Copyright (c) 2026 y.g.zhao.666@gmail.com
+MIT License. Copyright (c) 2026 YG-Spark-Lab
 """
 import os, sys, json, threading, queue, webbrowser, time, tempfile, urllib.parse
 from pathlib import Path

@@ -177,9 +177,9 @@
 
 ## 许可证
 
-[MIT](LICENSE) — Copyright (c) 2026 y.g.zhao.666@gmail.com
+[MIT](LICENSE) — Copyright (c) 2026 YG-Spark-Lab
 
-联系：y.g.zhao.666@gmail.com
+联系：[YG-Spark-Lab](https://github.com/YG-Spark-Lab)（GitHub 站内 Issue，或邮箱 296967331+YG-Spark-Lab@users.noreply.github.com）
 
 ---
 

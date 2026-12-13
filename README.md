@@ -191,9 +191,9 @@ Dev setup: Python 3.10+, `pip install -r requirements.txt`, then `python firstco
 
 ## License
 
-[MIT](LICENSE) — Copyright (c) 2026 y.g.zhao.666@gmail.com
+[MIT](LICENSE) — Copyright (c) 2026 YG-Spark-Lab
 
-Contact: y.g.zhao.666@gmail.com
+Contact: [YG-Spark-Lab](https://github.com/YG-Spark-Lab) (GitHub issues, or email 296967331+YG-Spark-Lab@users.noreply.github.com)
 
 ---
 

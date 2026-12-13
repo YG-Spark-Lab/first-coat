@@ -136,7 +136,7 @@ docs: README 补充效果对比图
 
 ### 建仓执行步骤（待你确认后执行）
 
-1. 用你的 GitHub 账号（y.g.zhao.666@gmail.com）创建 `first-coat` 仓库（Private 先开发，发布时转 Public）
+1. 用你的 GitHub 账号（YG-Spark-Lab）创建 `first-coat` 仓库（Private 先开发，发布时转 Public）
 2. 初始化：README（中英）、LICENSE、.gitignore、.github 模板
 3. 迁入 `firstcoat.py`（当前 firstflood.py 改名）+ `tests/` + `requirements.txt`
 4. 首次 commit：`chore: initial import from local v1.3`
