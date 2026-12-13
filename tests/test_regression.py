@@ -88,7 +88,44 @@ def run_one(name):
           'dz=%.3f' % d[2])
 
 
+def run_script_checks():
+    """脚本卫生与启动器派生的回归守卫（第 27/28/30 轮修复）：
+    - 仓库根目录所有 .bat 必须无 BOM、纯 CRLF、纯 ASCII。
+      cmd.exe 对 LF 批处理的标签/括号块解析存在版本相关的已知隐患，
+      第 27 轮已对 run.bat 立下此规范，第 30 轮补齐 install/setup_env/uninstall。
+    - run.bat / run_en.bat 含 import 探测（免疫 Microsoft Store python 别名劫持）。
+    - build_variants.make_launcher 从仓库 run.bat 派生（SSoT），
+      防止内嵌模板再次分叉打出坏启动器。"""
+    import build_variants
+    with open(os.path.join(ROOT, 'run.bat'), 'rb') as f:
+        raw = f.read()
+    with open(os.path.join(ROOT, 'run_en.bat'), 'rb') as f:
+        raw_en = f.read()
+    for name in ('run.bat', 'run_en.bat', 'install.bat',
+                 'setup_env.bat', 'uninstall.bat'):
+        with open(os.path.join(ROOT, name), 'rb') as f:
+            b = f.read()
+        check('%s no BOM' % name, not b.startswith(b'\xef\xbb\xbf'))
+        check('%s pure CRLF' % name,
+              b'\n' not in b.replace(b'\r\n', b'') and b'\r\n' in b)
+        check('%s ASCII' % name, all(c < 128 for c in b))
+    probe = b'import numpy,trimesh,shapely,manifold3d'
+    check('run.bat import probe', probe in raw)
+    check('run_en.bat import probe', probe in raw_en)
+    check('run_en.bat targets en', b'%APP_DIR%firstcoat_en.py' in raw_en)
+    zh = build_variants.make_launcher('firstcoat.py')
+    check('make_launcher(zh) == run.bat', zh == raw.decode('utf-8'))
+    en = build_variants.make_launcher('firstcoat_en.py')
+    check('make_launcher(en) targets en', '%APP_DIR%firstcoat_en.py' in en)
+    check('make_launcher(en) keeps probe',
+          'import numpy,trimesh,shapely,manifold3d' in en)
+
+
 def main():
+    try:
+        run_script_checks()
+    except Exception as e:  # noqa: BLE001
+        check('script checks exception', False, repr(e))
     for name in ('M1', 'M2', 'M3'):
         try:
             run_one(name)

@@ -1,0 +1,6 @@
+# Line-ending policy (see REVIEW_LOG round 30)
+# cmd.exe has documented, version-dependent parsing hazards with LF-only batch
+# files (label scanning inside parenthesized blocks). Force CRLF for .bat in
+# the repo and on every checkout, regardless of the cloner's core.autocrlf.
+* text=auto
+*.bat text eol=crlf
