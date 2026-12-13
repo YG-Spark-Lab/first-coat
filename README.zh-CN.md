@@ -1,17 +1,9 @@
-<p align="center">
-  <img src="assets/banner.png" alt="FirstCoat — 首层附着膜生成器" width="900">
-</p>
+![FirstCoat — 首层附着膜生成器](assets/banner.png)
 
-<p align="center">
-  <strong>FirstCoat — 首层附着膜生成器</strong><br>
-  在模型底面自动生成一层薄薄的附着膜，替代筏层：底面光滑、Z 向零增加、抗翘曲、支撑不倒。
-</p>
+**FirstCoat — 首层附着膜生成器**
+在模型底面自动生成一层薄薄的附着膜，替代筏层：底面光滑、Z 向零增加、抗翘曲、支撑不倒。
 
-<p align="center">
-  <a href="README.zh-CN.md">🇨🇳 中文</a> · <a href="README.md">🇺🇸 English</a> ·
-  <a href="docs/USAGE.zh-CN.md">📖 详细说明书</a> ·
-  <a href="docs/DESIGN.zh-CN.md">💡 设计思路</a>
-</p>
+[🇨🇳 中文](README.zh-CN.md) · [🇺🇸 English](README.md) · [📖 详细说明书](docs/USAGE.zh-CN.md) · [💡 设计思路](docs/DESIGN.zh-CN.md)
 
 ---
 
@@ -21,10 +13,9 @@
 
 刚接触打印机的时候，我怎么调参数都打不好 ABS——无论怎么调，打印件都会翘曲；尤其是带支撑的件，材料收缩会把支撑拉倒。我研究了很久，都没有找到好的解决办法。
 
-<p align="center">
-  <img src="docs/images/concept_warping_zh-CN.png" alt="翘曲与支撑倒塌示意" width="600"><br>
-  <sub>概念示意图：ABS 收缩导致底部翘曲，支撑被拉倒</sub>
-</p>
+![翘曲与支撑倒塌示意](docs/images/concept_warping_zh-CN.png)
+
+*概念示意图：ABS 收缩导致底部翘曲，支撑被拉倒*
 
 最后我用了一个"笨办法"：在整个模型下方加一个厚厚的筏层（raft）打印。它确实解决了附着问题，但缺点很明显：
 
@@ -36,10 +27,9 @@
 
 于是有了 FirstCoat（"第一层涂层"）——它把我和无数打印同行试错几个月的经验，固化成了一个工具。
 
-<p align="center">
-  <img src="docs/images/concept_raft_pain_zh-CN.png" alt="筏层痛点示意" width="600"><br>
-  <sub>概念示意图：厚筏层难以剥离，底面粗糙，残留还会让模型 Z 向偏高</sub>
-</p>
+![筏层痛点示意](docs/images/concept_raft_pain_zh-CN.png)
+
+*概念示意图：厚筏层难以剥离，底面粗糙，残留还会让模型 Z 向偏高*
 
 ### 首层附着膜比筏层好在哪
 
@@ -48,20 +38,21 @@
 3. **护支撑**：支撑下方有膜承接，材料不容易倒塌；
 4. **底面光滑**：膜与模型是一个整体，无需剥离，底面保持光滑。
 
-<p align="center">
-  <img src="docs/images/concept_film_principle_zh-CN.png" alt="首层附着膜原理示意" width="600"><br>
-  <sub>概念示意图：薄膜在模型底面下方，受力时对称拉扯，底面保持光滑、高度精准</sub>
-</p>
+![首层附着膜原理示意](docs/images/concept_film_principle_zh-CN.png)
+
+*概念示意图：薄膜在模型底面下方，受力时对称拉扯，底面保持光滑、高度精准*
 
 ## 效果对比
 
-左：原始模型的首层投影（蓝）。右：叠加附着膜后的首层（绿色为膜区域）。
+下图为工具内的首层预览：上方为原始模型的首层投影（蓝），下方为叠加附着膜后的首层（绿色为膜区域）。
 
-<p align="center">
-  <img src="docs/screenshots/zh-CN_04_preview_layers_off.png" alt="加膜前" width="420">
-  <img src="docs/screenshots/zh-CN_03_preview_layers.png" alt="加膜后" width="420"><br>
-  <sub>首层预览：上为仅模型投影，下为叠加附着膜（四图层全开）</sub>
-</p>
+**加膜前（仅模型投影）**
+
+![加膜前首层预览](docs/screenshots/zh-CN_04_preview_layers_off.png)
+
+**加膜后（叠加附着膜，四图层全开）**
+
+![加膜后首层预览](docs/screenshots/zh-CN_03_preview_layers.png)
 
 生成后的模型可以直接拖进 Cura / PrusaSlicer / Bambu Studio 等切片软件：首层沿整片膜的轮廓走一圈再填充内部，附着行为与筏层一致，但没有筏层的任何缺点。
 
@@ -71,18 +62,31 @@
 
 以下截图均为 Cura 5.13 分层视图第 1 层（0.2mm 层高，官方 Fast - 0.2mm 配置）实测：
 
-| 原始模型 | FirstCoat 加膜后 |
-|---|---|
-| <img src="docs/images/slicer_firstlayer_original_zh-CN.png" width="440"> | <img src="docs/images/slicer_firstlayer_filled_zh-CN.png" width="440"> |
-| 首层仅覆盖模型底面（70×45mm） | 首层覆盖整片附着膜（84×59mm，外扩 7mm） |
-| 约 55 分钟 / 12g / 4.50m 耗材 | 约 55 分钟 / 12g / 4.50m 耗材（膜仅增加约 0.5g） |
+**原始模型首层（全貌）**
 
-近距离特写（Cura 软件层缩放，第 1 层）：
+![原始模型首层全貌](docs/images/slicer_firstlayer_original_zh-CN.png)
 
-| 原始模型首层 | 加膜后首层 |
-|---|---|
-| <img src="docs/images/slicer_firstlayer_original_closeup_zh-CN.png" width="440"> | <img src="docs/images/slicer_firstlayer_filled_closeup_zh-CN.png" width="440"> |
-| 黄色首层填充只到模型轮廓，孔洞无覆盖 | 黄色首层填充覆盖整片膜，孔洞被膜填实，外圈青色为膜轮廓 |
+**FirstCoat 加膜后首层（全貌）**
+
+![加膜后首层全貌](docs/images/slicer_firstlayer_filled_zh-CN.png)
+
+| 对比项 | 原始模型 | FirstCoat 加膜后 |
+|---|---|---|
+| 首层覆盖范围 | 仅模型底面（70×45mm） | 整片附着膜（84×59mm，外扩 7mm） |
+| 孔洞 | 首层无覆盖 | 被膜填实 |
+| Cura 估算（Fast - 0.2mm） | 约 55 分钟 / 12g / 4.50m | 约 55 分钟 / 12g / 4.50m |
+
+**近距离特写（Cura 软件层缩放，第 1 层）**
+
+原始模型首层特写：
+
+![原始模型首层特写](docs/images/slicer_firstlayer_original_closeup_zh-CN.png)
+
+加膜后首层特写（黄色填充覆盖整片膜、孔洞被填实、外圈青色为膜轮廓）：
+
+![加膜后首层特写](docs/images/slicer_firstlayer_filled_closeup_zh-CN.png)
+
+**关于耗材增量**：膜仅 0.1mm 厚，而模型自身的首层本来就覆盖 70×45mm 的底面——膜实际只增加了外圈 7mm 环带与孔洞填充两部分，几何实测增量约 0.25g PLA（约 0.1m 线材），低于 Cura 估算的显示精度，因此两版估算值都显示为约 55 分钟 / 12g / 4.50m。
 
 注意 Z 向尺寸都是 18.0mm——膜只有 0.1mm 且位于模型底面之内，**Z 向高度零增加**。
 
@@ -104,14 +108,17 @@
 
 ## 界面截图
 
-<p align="center">
-  <img src="docs/screenshots/zh-CN_02_files_loaded.png" alt="主界面" width="900">
-</p>
+**主界面**
 
-<p align="center">
-  <img src="docs/screenshots/zh-CN_09_filename_builder.png" alt="拼图式文件名" width="600">
-  <img src="docs/screenshots/zh-CN_10_batch_summary.png" alt="批量汇总表" width="600">
-</p>
+![主界面](docs/screenshots/zh-CN_02_files_loaded.png)
+
+**拼图式文件名**
+
+![拼图式文件名](docs/screenshots/zh-CN_09_filename_builder.png)
+
+**批量汇总表**
+
+![批量汇总表](docs/screenshots/zh-CN_10_batch_summary.png)
 
 更多截图见 [docs/screenshots/](docs/screenshots/)。
 

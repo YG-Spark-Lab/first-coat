@@ -1,18 +1,10 @@
-<p align="center">
-  <img src="assets/banner.png" alt="FirstCoat — First-Layer Adhesion Film Generator" width="900">
-</p>
+![FirstCoat — First-Layer Adhesion Film Generator](assets/banner.png)
 
-<p align="center">
-  <strong>FirstCoat — First-Layer Adhesion Film Generator</strong><br>
-  Adds a thin adhesion membrane under your model's first layer — a raft replacement
-  with a smooth bottom, zero Z-height penalty, warp resistance and collapse-proof supports.
-</p>
+**FirstCoat — First-Layer Adhesion Film Generator**
+Adds a thin adhesion membrane under your model's first layer — a raft replacement
+with a smooth bottom, zero Z-height penalty, warp resistance and collapse-proof supports.
 
-<p align="center">
-  <a href="README.md">🇺🇸 English</a> · <a href="README.zh-CN.md">🇨🇳 中文</a> ·
-  <a href="docs/USAGE.en-US.md">📖 User Guide</a> ·
-  <a href="docs/DESIGN.zh-CN.md">💡 Design Notes</a>
-</p>
+[🇺🇸 English](README.md) · [🇨🇳 中文](README.zh-CN.md) · [📖 User Guide](docs/USAGE.en-US.md) · [💡 Design Notes](docs/DESIGN.zh-CN.md)
 
 ---
 
@@ -24,10 +16,9 @@ When I first got my printer, I couldn't get ABS to work no matter how I tuned it
 Prints warped off the plate, and supported parts were the worst: shrinkage would
 drag the supports down with them.
 
-<p align="center">
-  <img src="docs/images/concept_warping_zh-CN.png" alt="Warping and collapsed supports" width="600"><br>
-  <sub>Concept art: ABS shrinkage curls the corners up and drags supports down</sub>
-</p>
+![Warping and collapsed supports](docs/images/concept_warping_zh-CN.png)
+
+*Concept art: ABS shrinkage curls the corners up and drags supports down*
 
 After a long search with no good answer, I fell back on a "brute force" trick:
 print everything on a thick raft.
@@ -41,10 +32,9 @@ adhesion, why not replace it with a proper first-layer adhesion film?**
 FirstCoat ("first coat") is that idea turned into a tool — months of trial and
 error, solidified into one click.
 
-<p align="center">
-  <img src="docs/images/concept_raft_pain_zh-CN.png" alt="Raft pain" width="600"><br>
-  <sub>Concept art: thick rafts are hard to peel, roughen the bottom, and add Z height when residue remains</sub>
-</p>
+![Raft pain](docs/images/concept_raft_pain_zh-CN.png)
+
+*Concept art: thick rafts are hard to peel, roughen the bottom, and add Z height when residue remains*
 
 ### Why a film beats a raft
 
@@ -55,20 +45,22 @@ error, solidified into one click.
    stop collapsing.
 4. **Smooth bottoms** — the film is part of the model; nothing to peel off.
 
-<p align="center">
-  <img src="docs/images/concept_film_principle_zh-CN.png" alt="How the film works" width="600"><br>
-  <sub>Concept art: the membrane sits under the part and distributes stress symmetrically</sub>
-</p>
+![How the film works](docs/images/concept_film_principle_zh-CN.png)
+
+*Concept art: the membrane sits under the part and distributes stress symmetrically*
 
 ## Before & after
 
-Left: raw first-layer projection (blue). Right: the generated adhesion film (green).
+First-layer preview from the tool: the top image shows the raw model projection (blue),
+the bottom one shows the generated adhesion film overlaid (green).
 
-<p align="center">
-  <img src="docs/screenshots/zh-CN_04_preview_layers_off.png" alt="Before" width="420">
-  <img src="docs/screenshots/zh-CN_03_preview_layers.png" alt="After" width="420"><br>
-  <sub>First-layer preview: model projection only (top) vs. film overlay with all four layers on (bottom)</sub>
-</p>
+**Before (model projection only)**
+
+![Before](docs/screenshots/zh-CN_04_preview_layers_off.png)
+
+**After (film overlay, all four layers on)**
+
+![After](docs/screenshots/zh-CN_03_preview_layers.png)
 
 Drop the generated file into Cura, PrusaSlicer or Bambu Studio: the first layer
 outlines the whole film and infills it — raft-like adhesion without any of the drawbacks.
@@ -79,18 +71,35 @@ First-layer slice comparison for the same model (M1, 70×45×18mm):
 
 All shots below are real Cura 5.13 layer-view captures at layer 1 (0.2mm layer height, stock Fast - 0.2mm profile):
 
-| Original model | After FirstCoat |
-|---|---|
-| <img src="docs/images/slicer_firstlayer_original_zh-CN.png" width="440"> | <img src="docs/images/slicer_firstlayer_filled_zh-CN.png" width="440"> |
-| First layer covers only the model bottom (70×45mm) | First layer covers the whole film (84×59mm, 7mm offset) |
-| ~55 min / 12 g / 4.50 m of filament | ~55 min / 12 g / 4.50 m of filament (the film adds only ~0.5 g) |
+**Original first layer (full view)**
 
-Close-ups (Cura's own zoom, layer 1):
+![Original first layer](docs/images/slicer_firstlayer_original_zh-CN.png)
 
-| Original first layer | First layer with film |
-|---|---|
-| <img src="docs/images/slicer_firstlayer_original_closeup_zh-CN.png" width="440"> | <img src="docs/images/slicer_firstlayer_filled_closeup_zh-CN.png" width="440"> |
-| First-layer infill stops at the model outline; holes stay empty | Infill covers the entire film, holes are filled by the film, cyan ring = film edge |
+**After FirstCoat (full view)**
+
+![First layer with film](docs/images/slicer_firstlayer_filled_zh-CN.png)
+
+|  | Original model | After FirstCoat |
+|---|---|---|
+| First-layer coverage | Model bottom only (70×45mm) | Whole film (84×59mm, 7mm offset) |
+| Holes | Uncovered in the first layer | Filled by the film |
+| Cura estimate (Fast - 0.2mm) | ~55 min / 12 g / 4.50 m | ~55 min / 12 g / 4.50 m |
+
+**Close-ups (Cura's own zoom, layer 1)**
+
+Original first layer close-up:
+
+![Original first layer close-up](docs/images/slicer_firstlayer_original_closeup_zh-CN.png)
+
+First layer with film close-up (infill covers the whole film, holes are filled, cyan ring = film edge):
+
+![First layer with film close-up](docs/images/slicer_firstlayer_filled_closeup_zh-CN.png)
+
+**About the material delta**: the film is only 0.1 mm thick, and the model's own first
+layer already covers its 70×45 mm bottom — the film only adds the 7 mm outer ring and the
+hole fills. Measured geometrically, that is about 0.25 g of PLA (~0.1 m of filament),
+below Cura's estimate display precision, which is why both versions show ~55 min /
+12 g / 4.50 m.
 
 Note both are 18.0mm tall — the film sits inside the model's bottom face, so
 **Z height does not change at all**.
@@ -114,14 +123,17 @@ Note both are 18.0mm tall — the film sits inside the model's bottom face, so
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/screenshots/zh-CN_02_files_loaded.png" alt="Main UI" width="900">
-</p>
+**Main UI**
 
-<p align="center">
-  <img src="docs/screenshots/en-US_04_filename_builder.png" alt="Filename builder" width="600">
-  <img src="docs/screenshots/zh-CN_10_batch_summary.png" alt="Batch summary sheet" width="600">
-</p>
+![Main UI](docs/screenshots/zh-CN_02_files_loaded.png)
+
+**Filename builder**
+
+![Filename builder](docs/screenshots/en-US_04_filename_builder.png)
+
+**Batch summary sheet**
+
+![Batch summary sheet](docs/screenshots/zh-CN_10_batch_summary.png)
 
 More in [docs/screenshots/](docs/screenshots/).
 
