@@ -77,11 +77,20 @@ outlines the whole film and infills it — raft-like adhesion without any of the
 
 First-layer slice comparison for the same model (M1, 70×45×18mm):
 
+All shots below are real Cura 5.13 layer-view captures at layer 1 (0.2mm layer height, stock Fast - 0.2mm profile):
+
 | Original model | After FirstCoat |
 |---|---|
 | <img src="docs/images/slicer_firstlayer_original_zh-CN.png" width="440"> | <img src="docs/images/slicer_firstlayer_filled_zh-CN.png" width="440"> |
 | First layer covers only the model bottom (70×45mm) | First layer covers the whole film (84×59mm, 7mm offset) |
-| 55 min / 4.77m of filament | 59 min / 4.89m of filament |
+| ~55 min / 12 g / 4.50 m of filament | ~55 min / 12 g / 4.50 m of filament (the film adds only ~0.5 g) |
+
+Close-ups (Cura's own zoom, layer 1):
+
+| Original first layer | First layer with film |
+|---|---|
+| <img src="docs/images/slicer_firstlayer_original_closeup_zh-CN.png" width="440"> | <img src="docs/images/slicer_firstlayer_filled_closeup_zh-CN.png" width="440"> |
+| First-layer infill stops at the model outline; holes stay empty | Infill covers the entire film, holes are filled by the film, cyan ring = film edge |
 
 Note both are 18.0mm tall — the film sits inside the model's bottom face, so
 **Z height does not change at all**.

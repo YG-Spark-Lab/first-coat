@@ -69,11 +69,20 @@
 
 同一模型（M1，70×45×18mm）加膜前后的首层切片对比：
 
+以下截图均为 Cura 5.13 分层视图第 1 层（0.2mm 层高，官方 Fast - 0.2mm 配置）实测：
+
 | 原始模型 | FirstCoat 加膜后 |
 |---|---|
 | <img src="docs/images/slicer_firstlayer_original_zh-CN.png" width="440"> | <img src="docs/images/slicer_firstlayer_filled_zh-CN.png" width="440"> |
 | 首层仅覆盖模型底面（70×45mm） | 首层覆盖整片附着膜（84×59mm，外扩 7mm） |
-| 55 分钟 / 4.77m 耗材 | 59 分钟 / 4.89m 耗材 |
+| 约 55 分钟 / 12g / 4.50m 耗材 | 约 55 分钟 / 12g / 4.50m 耗材（膜仅增加约 0.5g） |
+
+近距离特写（Cura 软件层缩放，第 1 层）：
+
+| 原始模型首层 | 加膜后首层 |
+|---|---|
+| <img src="docs/images/slicer_firstlayer_original_closeup_zh-CN.png" width="440"> | <img src="docs/images/slicer_firstlayer_filled_closeup_zh-CN.png" width="440"> |
+| 黄色首层填充只到模型轮廓，孔洞无覆盖 | 黄色首层填充覆盖整片膜，孔洞被膜填实，外圈青色为膜轮廓 |
 
 注意 Z 向尺寸都是 18.0mm——膜只有 0.1mm 且位于模型底面之内，**Z 向高度零增加**。
 
