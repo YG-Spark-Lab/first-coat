@@ -158,6 +158,21 @@ def run_workflow_checks():
         ci = f.read()
     check('ci.yml declares least-privilege permissions',
           'permissions:' in ci and 'contents: read' in ci)
+    # 第 38 轮：GitHub 于 2026-09-23 从托管 runner 移除 Node 20，node20 时代
+    # 的 action 主版本（checkout@v4 / setup-python@v5 / upload-artifact@v4,v5）
+    # 已无法启动。守卫禁止回退到这些版本（changelog 2026-09-24）。
+    # 只扫描 uses: 行，注释里提及旧版本号不算回退。
+    def uses_only(yaml_text):
+        return '\n'.join(l for l in yaml_text.splitlines()
+                         if l.strip().startswith('- uses:'))
+    ci_uses = uses_only(ci)
+    rel_uses = uses_only(text)
+    check('ci.yml free of Node20-era action versions',
+          'checkout@v4' not in ci_uses and 'setup-python@v5' not in ci_uses)
+    check('release.yml free of Node20-era action versions',
+          'checkout@v4' not in rel_uses and 'setup-python@v5' not in rel_uses
+          and 'upload-artifact@v4' not in rel_uses
+          and 'upload-artifact@v5' not in rel_uses)
     try:
         import yaml
     except ImportError:

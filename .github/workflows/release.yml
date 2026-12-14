@@ -17,9 +17,14 @@ jobs:
   verify-and-package:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      # Node 20 was removed from GitHub-hosted runners on 2026-09-23
+      # (github.blog/changelog/2026-09-24-node-20-is-no-longer-available-in-
+      # github-actions). checkout@v4 / setup-python@v5 / upload-artifact@v4
+      # run on node20 and can no longer start; v5 / v6 / v6 are the first
+      # majors on node24 (upload-artifact@v5 still defaulted to node20).
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
@@ -33,7 +38,7 @@ jobs:
         run: python build_variants.py --check-only
 
       - name: Source artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: first-coat-source
           path: |
@@ -67,7 +72,7 @@ jobs:
         shell: pwsh
 
       - name: Upload release notes
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: first-coat-release-notes
           path: release-notes.md
