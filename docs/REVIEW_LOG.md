@@ -432,3 +432,12 @@
 - 验证：py_compile 两版通过；功能实证——手工造 25h 旧目录（含文件 utime 回拨）+ 新目录 + 非本工具目录，清理后仅旧目录被删（stale removed=True / fresh kept=True / other kept=True）；拦截能力实证——注释掉 main() 调用与整行删除调用两种方式均使新守卫 FAIL，还原后恢复 PASS；系统 Python（3.12.2，PyYAML 6.0.4）完整回归 93/93 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8）完整回归 93/93 ALL PASS；双语 token 同步通过；三文件行尾核验纯 CRLF 无裸 LF
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件——第 52 轮已定论不在本仓）；②清理只在启动时执行一次，长期不重启的实例不会清理运行期间产生的目录——可接受的取舍（运行期目录可能正被使用），如需可再加定时线程；③本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
+
+## 第 59 轮（定时增量优化）— lxml 安全下限漏抬：第 52 轮核实 CVE-2026-41066 后只修了 pillow，lxml>=5.0 仍放行带 XXE 的 5.x
+- 方向：依赖安全下限的一致性（历史 58 轮未覆盖 lxml 下限；第 52 轮做 pillow 安全下限时已联网核实 CVE-2026-41066（lxml XXE，CVSS 7.5，<6.1.0 受影响、6.1.0 修复）并确认捆绑 runtime lxml 6.2.1 不受影响，但修复只落在 pillow 一行，lxml>=5.0 原样保留——同一份核实结论未应用到同一份清单的另一行，属「修了一半」的遗留）；开工时 git status 干净、HEAD=origin/main=e2e8bed
+- 发现问题：requirements.txt 的 lxml>=5.0 允许源码安装解析到 <6.1.0 的带漏洞版本（CVE-2026-41066：iterparse/ETCompatXMLParser 外部实体注入，CVSS 7.5，2026-04-17 发布的 6.1.0 修复）。与第 52 轮 pillow 的处理口径（下限=安全修复版、注释列 CVE）不一致
+- 联网核实：①cve.org CVE-2026-41066——XXE，fixed in 6.1.0；②lxml 官方 changelog 6.1.0（2026-04-17）——"fixes a possible external entity injection (XXE) vulnerability in iterparse() and the ETCompatXMLParser"；③SentinelOne/Snyk/AWS 安全追踪多处佐证影响范围 <6.1.0。顺带扫 numpy/scipy/shapely/networkx/trimesh 未见 2026 安全公告命中
+- 修复：①lxml>=5.0 → lxml>=6.1.0，按 pillow 同款注释格式记录引入链（trimesh 传递依赖）与下限来源（CVE-2026-41066）；②run_workflow_checks() 新增 1 项守卫（93→94）：^lxml>=6\.1\.0$ 整行锚定，防回退到 >=5.0。兼容性核对：捆绑 runtime lxml 6.2.1、系统 Python 6.2.0 均满足 >=6.1.0；lxml 6.1.0 支持 Python 3.11+（第 46 轮地板），无冲突
+- 验证：拦截能力实证——把 lxml>=6.1.0 篡回 >=5.0 后新守卫 FAIL（1 failure），还原后系统 Python（3.12.2，PyYAML 6.0.4）完整回归 94/94 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8）完整回归 94/94 ALL PASS；py_compile 通过；行尾核验——篡改/还原的 PowerShell 往返曾把 requirements.txt 整体转为 LF，已规范化回纯 CRLF（LF=CR=29），test_regression.py 纯 CRLF 无裸 LF（439/439）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件——第 52 轮已定论不在本仓）；②第 52 轮的 pillow>=13.0.0 下限同样无防回退守卫，可补一项同款整行锚点守卫；③numpy>=2.0/scipy>=1.13/shapely>=2.0/networkx>=3.3 为功能地板而非安全地板，本轮搜索未见其 2026 公告，如后续出现安全发布可按同口径补注；④本轮改动仅 requirements.txt 与 tests/，不进便携 ZIP（requirements.txt 在 source artifact 快照内，随下次发版自然带上）

@@ -300,6 +300,12 @@ def run_workflow_checks():
         check('workflow python-version matches tested floor',
               ci_v == [floor] and rel_v == [floor],
               'ci=%r release=%r floor=%r' % (ci_v, rel_v, floor))
+    # 第 59 轮：依赖安全下限防回退。第 52 轮已联网核实 CVE-2026-41066
+    # （lxml XXE，CVSS 7.5，<6.1.0 受影响、6.1.0 修复），却只抬了 pillow
+    # 下限、lxml>=5.0 原样保留——源码安装仍可能解析到有漏洞的 5.x。
+    # 下限已抬到 6.1.0（捆绑 runtime 6.2.1 / 系统 6.2.0 均满足），此守卫防回退。
+    check('requirements.txt lxml floor >= 6.1.0 (CVE-2026-41066)',
+          re.search(r'^lxml>=6\.1\.0$', req, re.M) is not None)
     # 第 55 轮：/api/upload 的临时文件曾直接写 %TEMP% 根目录下的原始文件名——
     # 批量队列里两个不同文件夹的同名文件（如 bracket.stl）共用同一路径，后上传的
     # 静默覆盖先上传的；前端两条目拿到同一个 serverPath，预览/生成/截面缓存键
