@@ -89,10 +89,13 @@ def run_one(name):
 
 
 def run_script_checks():
-    """脚本卫生与启动器派生的回归守卫（第 27/28/30 轮修复）：
-    - 仓库根目录所有 .bat 必须无 BOM、纯 CRLF、纯 ASCII。
+    """脚本卫生与启动器派生的回归守卫（第 27/28/30/32 轮修复）：
+    - 仓库根目录所有 .bat/.ps1 必须无 BOM、纯 CRLF、纯 ASCII。
       cmd.exe 对 LF 批处理的标签/括号块解析存在版本相关的已知隐患，
       第 27 轮已对 run.bat 立下此规范，第 30 轮补齐 install/setup_env/uninstall。
+      PowerShell 在 Windows 上同样以 CRLF 为规范换行（PowerShell#25246：
+      LF 脚本的 Authenticode 签名块不被识别），第 32 轮补齐 install/uninstall.ps1；
+      纯 ASCII 同时避开 WinPS 5.1 把无 BOM 文件按 ANSI 解码的乱码隐患。
     - run.bat / run_en.bat 含 import 探测（免疫 Microsoft Store python 别名劫持）。
     - build_variants.make_launcher 从仓库 run.bat 派生（SSoT），
       防止内嵌模板再次分叉打出坏启动器。"""
@@ -102,7 +105,8 @@ def run_script_checks():
     with open(os.path.join(ROOT, 'run_en.bat'), 'rb') as f:
         raw_en = f.read()
     for name in ('run.bat', 'run_en.bat', 'install.bat',
-                 'setup_env.bat', 'uninstall.bat'):
+                 'setup_env.bat', 'uninstall.bat',
+                 'install.ps1', 'uninstall.ps1'):
         with open(os.path.join(ROOT, name), 'rb') as f:
             b = f.read()
         check('%s no BOM' % name, not b.startswith(b'\xef\xbb\xbf'))

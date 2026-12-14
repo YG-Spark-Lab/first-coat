@@ -1,4 +1,4 @@
-# FirstCoat uninstall script — removes shortcuts only
+# FirstCoat uninstall script - removes shortcuts only
 
 $desktop = [Environment]::GetFolderPath('Desktop')
 Remove-Item "$desktop\FirstCoat.lnk" -ErrorAction SilentlyContinue
