@@ -541,7 +541,9 @@
 - 验证：拦截能力实证——把 zh 版锚点「每个文件各有独立的」篡为 TAMPER_ROUND69 后恰 1 项新守卫 FAIL（docs/USAGE.zh-CN.md FAQ Q6 matches isolated-temp + startup cleanup），按行还原后恢复；系统 Python（3.12.2，PyYAML 6.0.4）与捆绑 runtime（FirstFlood_v1.3，3.12.8）双环境完整回归 110/110 ALL PASS（107→110，新增 3 项守卫：zh/en FAQ Q6 各 1 + 代码阈值常量 1）；py_compile 通过；test_regression.py 行尾核验纯 CRLF 无裸 LF（597/597），两份 USAGE 文档维持 LF 无 BOM（git diff 各仅 1 行文档改动 + 守卫新增）
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 11 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③第 63-66 轮安全加固（Origin 校验/路径归属 403/XSS 转义/loadCfg 兜底）在 FAQ 仍无对应条目——这些属「用户正常操作不会触发」的防御层，是否入 FAQ 值得斟酌，可后续补一轮；④本轮改动仅 docs/ 与 tests/，不进便携 ZIP
-- 状态：PASS## 第 70 轮（用户反馈）— README 开头「太抽象」：两屏个人故事+概念图之后才见工具价值
+- 状态：PASS
+
+## 第 70 轮（用户反馈）— README 开头「太抽象」：两屏个人故事+概念图之后才见工具价值
 - 方向：README 信息架构（用户反馈驱动，非定时方向；用户看图后评「你这是不是太抽象了」——截图显示 GitHub 移动端前两屏全是「Why I built this」叙事与概念图；开工时 git status 干净、HEAD=origin/main=ce79a75）
 - 发现问题：双版 README 在标语之后先用约 40 行讲个人故事（ABS 翘曲→厚筏层→剥离之痛→顿悟），并插 2 张故事概念图（concept_warping / concept_raft_pain），读者刷两屏才看到「比筏层好在哪」的 4 条具体价值；真实证据（Before/after 截图、Cura 实测）被挤到第 3 屏以后。对一个新工具仓库，访问者最先需要的的是「它是什么/对我有什么用/证据呢」，而不是作者的历程
 - 联网核实：GitHub 生态 README 通行做法（如 popular 开源仓库的 README 模式）——首屏 = 一句话价值主张 + 真实效果证据，个人背景故事若有则置于末尾或单独文档；概念示意图用于解释原理可留，纯叙事配图不应占据首屏
@@ -549,4 +551,14 @@
 - 验证：拦截能力实证——把 EN 版故事标题连同占位段挪回首屏后恰 1 项新守卫 FAIL（README.md leads with value, not the personal story value@491 story@432），按行还原恢复；系统 Python（3.12.2）与捆绑 runtime（3.12.8）双环境完整回归 114/114 ALL PASS（110→114，新增 4 项守卫：双版各 2——故事章节仍在场 + 价值章节位置早于故事章节）；py_compile 通过；test_regression.py 行尾核验纯 CRLF 无裸 LF，两份 README 维持 LF 与 .gitattributes 的 * text=auto 策略一致
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 12 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③concept_warping / concept_raft_pain 两张概念图现已不被 README 引用，若后续写「设计思路」英文版或博客可复用，否则可在某轮清理；④本轮改动仅 README 双版与 tests/，不进便携 ZIP
+- 状态：PASS
+
+## 第 71 轮（定时增量优化）— REVIEW_LOG 第 69→70 轮边界再次粘行致守卫恒红，DESIGN 文档两处技术描述与代码/实测脱节
+- 方向：文档健康度（第 68/69 轮覆盖 USAGE 上传链路与 FAQ Q6，第 70 轮覆盖 README 信息架构，本轮补两个未覆盖点：REVIEW_LOG 自身结构 + DESIGN.zh-CN.md 全文——后者 70 轮从未被审查）；开工时 git status 干净、HEAD=origin/main=28713ee
+- 发现问题：①REVIEW_LOG 第 69 轮条目末行「- 状态：PASS」缺末尾换行，第 70 轮标题被粘进同一行（与第 43 轮修复的第 40/41 轮边界完全同类）——第 44 轮收紧后的标题守卫（正则 ^## 第 \d+ 轮（）正确捕获该行，**当前 main 的 CI 守卫恒红**；根因与第 44 轮记录的第 43 轮教训相同：验证在条目入库前运行，追加条目时吞掉了上一条的换行；②DESIGN.zh-CN.md §3.3 仍写「底面截面提取：不用 mesh.section，改用三角面投影并集」，把投影并集描述为唯一方法——实际 get_footprint（firstcoat.py:652-712）是双路架构：投影并集提供外边界 + manifold3d 真实水平切片（_contact_section_loops）提供接触区内边界，「不填充孔洞」环形膜完全依赖后者（USAGE §17 早已正确描述，DESIGN 未同步）；③DESIGN §4.1 称「下载体积约 147MB/个」，实测 dist 四个便携包 182.8–182.9MB/个（第 4 轮记录的 191.7MB 也已过时），runtime 实测 540.9MB（文档 539MB 基本吻合）
+- 联网核实：无需联网——①属已提交状态的结构缺陷（git show HEAD 确认粘行在场、守卫红）；②③属仓库内自洽性修复（代码 get_footprint/_contact_section_loops 与 dist 实测体积直接佐证）
+- 修复：①在第 69 轮「- 状态：PASS」与第 70 轮标题之间补回换行；②DESIGN §3.3 重写为双路描述（投影外边界 + manifold 真实切片内边界，切片失败回退投影外廓）；③DESIGN §4.1 体积更新为「约 541MB runtime / 约 183MB/个，随依赖增删浮动」
+- 验证：修复前完整回归 1 failure（恰为 REVIEW_LOG 标题守卫，实证其拦截能力仍在）；修复后系统 Python（3.12.2，PyYAML 6.0.4）与 FirstFlood_v1.3 捆绑 runtime（3.12.8）双环境 114/114 ALL PASS；REVIEW_LOG 维持纯 CRLF（554/554），DESIGN 维持 LF 与其余 md 一致
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，守卫应转绿
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 13 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待——本轮修复后若 Actions 转绿即同时证明守卫恢复灵敏；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③DESIGN.zh-CN.md 无自动化守卫（静态设计随笔，行为契约已由 USAGE/README 守卫覆盖，刻意不加散文锚点防过宽误判）；④本轮改动仅 docs/，不进便携 ZIP
 - 状态：PASS
