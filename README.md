@@ -39,7 +39,7 @@ outlines the whole film and infills it — raft-like adhesion without any of the
 
 ## Real slicer test (Cura 5.13)
 
-Test model: RobotArm mechanism assembly (176×165×25mm — gears, linkages and brackets). Printer: Voron Trident 300; material: Generic ABS (1.75mm); profile: Fast - 0.2mm (0.2mm layer height); **supports enabled, support brim disabled, build-plate adhesion type = none** (so skirt/brim cannot confuse the comparison).
+Test model: RobotArm mechanism assembly (3.4.stl, 176×165×25mm — gears, linkages and brackets). Printer: Voron Trident 300; material: Generic ABS (1.75mm); profile: Fast - 0.2mm (0.2mm layer height); **supports enabled, support brim disabled, build-plate adhesion type = none** (so skirt/brim cannot confuse the comparison).
 
 All shots below are real Cura 5.13 layer-view captures at layer 1, viewed from a near-top-down angle tilted ~15° (fit-to-window zoom inside Cura).
 

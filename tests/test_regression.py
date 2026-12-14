@@ -864,6 +864,10 @@ def run_workflow_checks():
     fc_en_path = os.path.join(ROOT, 'firstcoat_en.py')
     with open(fc_en_path, encoding='utf-8') as f:
         fc_en = f.read()
+    with open(os.path.join(ROOT, 'README.md'), encoding='utf-8') as f:
+        fc_readme = f.read()
+    with open(os.path.join(ROOT, 'README.zh-CN.md'), encoding='utf-8') as f:
+        fc_readme_zh = f.read()
     check('embedded js escaping mirrored in en version',
           fc_en.count('const esc =') == 1
           and fc_en.count('esc(f.name)') == 2
@@ -922,6 +926,17 @@ def run_workflow_checks():
           and not _host_header_ok('[::1].evil.com')
           and not _host_header_ok('[evil::1]')
           and not _host_header_ok('['))
+    # 第 93 轮：README 实测行的模型标识「3.4」终局——它不是残值，是实测模型的文件名。
+    # 第 89 轮按「无单位无指代」删除，指代其实在仓外故全仓检索零命中：RobotArm 工作区
+    # STL 以 1.2/3.4/5.6 命名（5.6.stl 同系列），cura.cfg recent_files 实测含
+    # C:/FirstCoat_Demo/cura/3.4_orig.stl 与 r34_02/3.4_t02.stl（原始版与 0.2mm
+    # 加膜版）；trimesh 实测 D:/桌面/项目工作区/RobotArm/3.4.stl 包围盒
+    # 176x165.3x25mm 与 README 数字吻合，加膜版 190x179.3x25 吻合 +7mm 外扩。
+    # 本轮恢复为显式带扩展名的 3.4.stl 并上锁：双版 README 必须同含该实测行，
+    # 防第三次误删或漂移（173→174）。
+    check('README test-model line cites 3.4.stl with bbox (both locales)',
+          'RobotArm mechanism assembly (3.4.stl, 176\u00d7165\u00d725mm' in fc_readme
+          and 'RobotArm 机械臂组件（3.4.stl，176\u00d7165\u00d725mm' in fc_readme_zh)
     # 第 89 轮：文档链接的「任意渲染器」可移植性。README 双版「提 Issue」链接曾写成
     # 根绝对路径 `(/.github/ISSUE_TEMPLATE/)`。GitHub 网页端会把裸前导斜杠解析到仓库根，
     # 但本地 Markdown 预览（VS Code / Obsidian）与源码包离线阅读时它指向的是磁盘根目录，
