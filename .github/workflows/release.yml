@@ -27,9 +27,9 @@ jobs:
       # github-actions). checkout@v4 / setup-python@v5 / upload-artifact@v4
       # run on node20 and can no longer start; v5 / v6 / v6 are the first
       # majors on node24 (upload-artifact@v5 still defaulted to node20).
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           # Built-in pip cache (keyed on the requirements*.txt hash): the stack
@@ -144,7 +144,7 @@ jobs:
           }
           Write-Host "PSScriptAnalyzer OK ($($files.Count) scripts; curated correctness subset; PSUseCompatibleSyntax target 5.1)"
       - name: Source artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: first-coat-source
           # Full source snapshot mirroring build_variants.py's source-zip
@@ -241,7 +241,7 @@ jobs:
         shell: pwsh
 
       - name: Upload release notes
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: first-coat-release-notes
           path: release-notes.md
