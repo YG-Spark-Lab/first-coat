@@ -269,6 +269,17 @@ def run_script_checks():
     check('setup_env.bat reports failure when both indexes fail',
           se.count(b'if errorlevel 1 (') == 1
           and b'exit /b 1' in se)
+    # 第 82 轮：do_build.ps1 是四个便携 ZIP 的构建入口，却无版本透传——
+    # rebuild_src.ps1 有 [-Version]，两个构建入口版本口径分叉。
+    # build_variants.py 自第 45 轮起就警告：忘传版本会打出默认版本 ZIP，
+    # 与 tag 派生的 release notes 下载链接错配。已补 [-Version] 并经数组
+    # splatting 转发（about_Splatting：路径含空格仍为单一参数）。
+    # 锚点：param 含 [string]$Version + 转发数组含 '--version' 元素；
+    # 用法行与注释均不含这两个锚点串（第 79 轮教训）。
+    with open(os.path.join(ROOT, 'scripts', 'do_build.ps1'), 'rb') as f:
+        db = f.read()
+    check('do_build.ps1 forwards release version to builder',
+          b'[string]$Version' in db and b"'--version'" in db)
 
 
 def run_workflow_checks():
