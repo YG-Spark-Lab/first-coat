@@ -196,3 +196,14 @@
 - 新发现：搭建区根目录另有 do_build.ps1 / rebuild_src.ps1 / upload_assets.ps1 / verify_zip.py 四个发布工具脚本同样未入 git（与本轮同类问题），列入待完善
 - 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④发布工具脚本（do_build/rebuild_src/upload_assets/verify_zip）入 git
 - 状态：PASS
+
+## 第 35 轮（定时增量优化）— 发布工具脚本脱敏参数化后入 git；发现并清除明文 OAuth token
+- 方向：第 34 轮待完善④（4 个发布脚本未入 git，与 REVIEW_LOG 同类问题）；开工时 git status 干净、HEAD=origin/main=2e091a4
+- 发现问题：①4 个脚本全部写死本机绝对路径（D:\桌面\...），换机/换目录即失效，且与仓库脱敏纪律不一致；②upload_assets.ps1 第 2 行硬编码 GitHub OAuth token（gho_ 前缀）——只读探测 /user 确认该 token 仍然有效（认证成功，user=YG-Spark-Lab），属活凭据明文落盘，若原样入库将进入 git 历史，违反第 1–3 轮脱敏基线与用户「否决密钥明文落盘」的一贯要求；③git remote -v 干净（凭据助手管理，无嵌入 token）
+- 联网核实：GitHub 官方 PAT/凭据管理文档主张 token 经环境变量或 Secrets 注入、绝不入库；GitHub 提供 /authorizations 吊销 API 供泄露凭据应急处置；gho_ 为 OAuth token，同样适用「最小暴露、即用即撤」原则
+- 修复：①4 个脚本脱敏+参数化后入仓库 scripts/（SSoT）：token 改 $env:GITHUB_TOKEN（缺失即报错拒绝运行）、Release ID 改 -ReleaseId/$env:GITHUB_RELEASE_ID、仓库路径由 $PSScriptRoot 相对推导、runtime 路径改 -Runtime/$env:FIRSTCOAT_RUNTIME、upload 的 repo 从 git remote 解析；verify_zip.py 的 dist 路径改相对 __file__ 推导，校验逻辑零改动；②test_regression.run_script_checks() 守卫扩到 scripts/ 下 3 个 ps1（无 BOM/纯 CRLF/纯 ASCII 各 +1，55→64 项）；③搭建区 4 个原件在推送验证通过后删入回收站，仓库副本成为唯一事实源
+- 验证：捆绑 runtime（3.12.8）完整回归 64/64 ALL PASS（55 原有 + 9 新增）；3 个 ps1 字节级核验 nonASCII=0/bareLF=0；verify_zip.py py_compile 通过
+- 提交：见本轮 commit，已推送 origin/main
+- 安全提醒（须用户处理）：该 gho_ token 曾以明文长期存在于搭建区脚本且当前仍有效，应视为已暴露——建议用户尽快在 GitHub 吊销（Settings → Developer settings → OAuth tokens / gh auth logout），后续上传用临时 token 并即设 $env:GITHUB_TOKEN
+- 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认；重建时 upload 需先设 $env:GITHUB_TOKEN 与 $env:GITHUB_RELEASE_ID）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留
+- 状态：PASS

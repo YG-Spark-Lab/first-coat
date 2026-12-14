@@ -89,8 +89,8 @@ def run_one(name):
 
 
 def run_script_checks():
-    """脚本卫生与启动器派生的回归守卫（第 27/28/30/32 轮修复）：
-    - 仓库根目录所有 .bat/.ps1 必须无 BOM、纯 CRLF、纯 ASCII。
+    """脚本卫生与启动器派生的回归守卫（第 27/28/30/32/35 轮修复）：
+    - 仓库根目录所有 .bat/.ps1 及 scripts/ 下发布脚本必须无 BOM、纯 CRLF、纯 ASCII。
       cmd.exe 对 LF 批处理的标签/括号块解析存在版本相关的已知隐患，
       第 27 轮已对 run.bat 立下此规范，第 30 轮补齐 install/setup_env/uninstall。
       PowerShell 在 Windows 上同样以 CRLF 为规范换行（PowerShell#25246：
@@ -106,7 +106,10 @@ def run_script_checks():
         raw_en = f.read()
     for name in ('run.bat', 'run_en.bat', 'install.bat',
                  'setup_env.bat', 'uninstall.bat',
-                 'install.ps1', 'uninstall.ps1'):
+                 'install.ps1', 'uninstall.ps1',
+                 os.path.join('scripts', 'do_build.ps1'),
+                 os.path.join('scripts', 'rebuild_src.ps1'),
+                 os.path.join('scripts', 'upload_assets.ps1')):
         with open(os.path.join(ROOT, name), 'rb') as f:
             b = f.read()
         check('%s no BOM' % name, not b.startswith(b'\xef\xbb\xbf'))
