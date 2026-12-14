@@ -7,4 +7,8 @@
 # CVE-2026-142207 (DoS in SafeConstructor.construct_yaml_int) affects all
 # releases through 6.0.4 and no patched release exists yet (verified on PyPI);
 # accepted risk — we only parse this repo's own trusted workflow files.
-pyyaml>=6.0
+# Review cadence agreed in round 96 (option A): re-check PyPI for a >6.0.4
+# release each round that touches these lists; only that would close the CVE.
+# Floor set to 6.0.4, the newest published release (requires_python >=3.10, so
+# it stays installable on the 3.11 CI floor).
+pyyaml>=6.0.4

@@ -947,3 +947,60 @@ python 起服务，/api/status 200、伪造 Host 仍 403、页面 HTML 含 7 处
 教训一条：本轮几次"看起来已经好了"都被读数推翻——上传脚本只打印一行不代表失败（Tee 到文件
 有缓冲，远端才是事实），而传输途中的 `assets=4` 也只是还没轮到后两件。资产替换这类写操作必须
 以远端逐件 digest 对账**并且等到任务退出码为 0** 收尾，不能以中途回读或本地日志为准。
+
+## 第 97 轮 — 用户六项拍板逐条落地：action 组先演练再合、依赖下限钉在 3.11 可用档、STL-only 文案纠错
+
+本轮不是自查，而是把用户对「旧账」六项的选择逐条执行，选择结果与影响如下。
+
+**① actions 组 PR #4（checkout v5→v7、setup-python v6→v7）— 选 B：先演练再合**。用第 96 轮
+新加的 `workflow_dispatch` 门在 PR 分支 `dependabot/github_actions/actions-e91bde37dc`
+（sha 7309105）上真跑发布门禁：run 49303971418 = success，证明 v7 系列在 windows runner 上
+可用；随后合并，main 得到 merge commit 244754c，两个 workflow 现为 checkout@v7 +
+setup-python@v7 + upload-artifact@v7。第 38 轮的 Node20 守卫只禁 v4/v5 世代，v7 不触锚点。
+
+**② python 依赖 PR #3 — 选 C：不升 Python，吃 3.11 能装的新下限**。逐包核实（PyPI
+requires_python + 版本是否存在）：numpy 2.5.0 起 `>=3.12`（2.4.6 为 2.4 系最后一版，2.4.7 不
+存在）、scipy 1.18.1 `>=3.12` 而 1.17.1 仍 `>=3.11`（1.17.2 不存在）、networkx 3.7 `>=3.12` 而
+3.6.1 仍 `>=3.11`（3.6.2 不存在）、scikit-image 0.26.0 `>=3.11` 可用、trimesh 5.2.4 `>=3.10`、
+shapely 2.2.0 `>=3.11`、lxml 6.2.1 `>=3.8`、pyyaml 6.0.4 `>=3.10`。据此把 requirements.txt 的
+功能下限改为 numpy>=2.4.6 / trimesh>=5.2.4 / shapely>=2.2.0 / scipy>=1.17.1 / networkx>=3.6.1 /
+scikit-image>=0.26.0；lxml>=6.1.0 与 pillow>=13.0.0 保持不动——这两行是 CVE 边界（第 59/60 轮
+已各有一行整行锚点守卫），再往上抬只会把无过错的补丁级排除在外，捆绑 runtime 已带 6.2.1/13.0.0。
+捆绑 runtime（3.12.16）实测 numpy 2.5.5 / scipy 1.18.1 / networkx 3.7 / scikit-image 0.26.0 /
+trimesh 5.2.4 / shapely 2.2.0 / lxml 6.2.1 / pillow 13.0.0，全部在新下限之上，源码安装与发货
+包因此口径自洽：下限=3.11 可装的最低承诺，发货=更高实测版。新增守卫 #179 把这四行钉死，谁再
+把它们抬过 3.11 上限就在回归里红，而不是等 pip 在安装步骤报 "No matching distribution found"。
+
+**③ PyYAML CVE-2026-142207 — 选 A：维持 + 定观察节奏**。requirements-dev.txt 下限 6.0→6.0.4
+（当前最新版，3.10+ 可装，不影响 3.11 地板），并把「每轮触及依赖清单时复核 PyPI 是否出现
+>6.0.4」写进注释；新守卫 #181 锚定该行与该节奏句，使观察口径成为可执行事实。
+
+**④ main 分支保护 — 用户网页端取证：Rulesets 与 classic 两条列表都是空的**（截图），即当前
+main 无任何保护。我这边无法代读/代设：当前 Git Credential Manager 取的凭据对
+`/branches/main/protection` 稳定回 **403**（不是 404）、对 `/rulesets` 亦不可读——是缺
+administration 权限的权限答复，不能读成「已核过、没有保护」。GitHub 现已推荐 Rulesets 取代
+classic branch protection，故最小配置清单已按第 5 节交付用户在网页端点选（禁 force push + 禁
+删分支 + 保留管理员 bypass），未由我改动任何仓库设置。
+
+**⑤ STL-only 命名口径 — 选 A：只纠正文档**。第 96 轮量化过：两版 ZIP 条目数同为 9456、压缩
+负载仅差 199 字节，STL-only 反而大 75,847 字节（长目录名在每条目的本地头与中央目录各记一次）。
+而中英双版 README 的下载表下正写着「**STL 专用版**更小更简单 / smaller and simpler」，是错的
+引导。已改为按能力口径描述并写入实测差值，新守卫 #180 双向锚定：误述串不得再现、改后句必须同时
+存在于中英双版（本轮就是它先把我自己写的 `**not** a smaller download` 判红——Markdown 强调把
+短语切断了，说明这条守卫真在管事）。
+
+**⑥ 内嵌 JS 语义级 parity（acorn）— 选 A：维持结构级**。结构级已覆盖 fns/listeners/urls/
+ids/sels 五个维度并另有双语逻辑 token 流守卫；引入 acorn 只给 CI 增加 dev 侧 npm 依赖与供应链
+面，收益不抵成本，故不改。
+
+**验证**：`py_compile` 干净；内嵌 JS 编译通过（zh 78502 / en 85856 字符）；结构 parity
+listeners 5/5、urls 13/13、ids 80/80、sels 6/6；回归 181/181（178→181，新增 #179 依赖下限、
+#180 STL-only 文案、#181 pyyaml 下限与节奏），全部在 runtime 3.12.16 上带
+`-W error::SyntaxWarning` 跑绿。行尾与 BOM 复核：README.zh-CN.md/requirements.txt/
+test_regression.py/firstcoat.py 纯 CRLF 无 BOM，README.md 与 requirements-dev.txt 沿用其
+原有纯 LF 基线（`git diff --stat` 仅 5 文件 60+/11-，未发生整文件行尾翻转）。
+
+**待完善**：①本轮改了 README 与 requirements，而 `build_variants.py` 会把 README 复制进便携
+包（README.txt / 说明.txt），故 4 只 ZIP + 源码包 + SHA256SUMS 六件资产需再重建替换一轮；
+②分支保护最小清单待用户在网页端点选（我不能代设）；③Dependabot PR #3 由用户决定关闭或改写
+（其现方案与 3.11 地板不相容，留着 CI 会一直红）。

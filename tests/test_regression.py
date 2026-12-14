@@ -1072,6 +1072,35 @@ def run_workflow_checks():
                encoding='utf-8').read()
     check('rebuild_src.ps1 reuses the shared source filter',
           'bv.iter_source_files(ROOT)' in _rs and 'skip_parts' not in _rs)
+    # 第 97 轮：Python 3.11 地板防穿透（178→179）。Dependabot PR #3 把 numpy/scipy/
+    # networkx 下限抬到 2.5.5/1.18.1/3.7，而这三版在 PyPI 上都声明 Requires-Python
+    # >=3.12；CI 与发布门禁跑 3.11，pip 直接 "No matching distribution found"（CI #76
+    # 红因）。口径定为「不升 Python 就吃 3.11 能装的最高一档」，故此处钉死三行下限，
+    # 谁把它们抬过 3.11 上限谁当场变红，而不是等 pip 在安装步骤炸。
+    check('requirements floors stay installable on the declared 3.11 floor',
+          re.search(r'^numpy>=2\.4\.6$', req, re.M) is not None
+          and re.search(r'^scipy>=1\.17\.1$', req, re.M) is not None
+          and re.search(r'^networkx>=3\.6\.1$', req, re.M) is not None
+          and re.search(r'^scikit-image>=0\.26\.0$', req, re.M) is not None)
+    # 第 97 轮：STL-only 文案的「体积更小」误述防回潮（179→180）。第 96 轮量化证明
+    # STL-only 反而大 75,847 字节（条目数相同，长目录名在 9456 条里各记两处），双版
+    # README 却写着「更小更简单 / smaller and simpler」，用户会按体积去挑版本。守卫双向
+    # 锚定：①误述串不得再现；②改后的实测口径句必须同时存在于中英双版。
+    check('READMEs describe the STL-only edition by scope, not by size',
+          '更小更简单' not in fc_readme_zh
+          and 'smaller and simpler' not in fc_readme
+          and '并不是体积更小' in fc_readme_zh
+          and 'not a smaller download' in fc_readme)
+    # 第 97 轮：PyYAML 观察口径落地（180→181）。第 54 轮接受 CVE-2026-142207 风险时
+    # 只留了注释，dev 清单仍是 pyyaml>=6.0；本轮用户选「维持 + 定观察节奏」，下限抬到
+    # 当前最新版 6.0.4（3.10+ 可装，不影响 3.11 地板），并写明复核节奏。此处锚定该行，
+    # 使「观察节奏」成为可执行事实而非注释里的愿望。
+    dev_path = os.path.join(ROOT, 'requirements-dev.txt')
+    with open(dev_path, encoding='utf-8') as f:
+        dev = f.read()
+    check('requirements-dev.txt pyyaml floor is 6.0.4 with a review cadence',
+          re.search(r'^pyyaml>=6\.0\.4$', dev, re.M) is not None
+          and 'Review cadence' in dev)
     if _tracked is not None:
         _stray = [f for f in _listed(ROOT) if f not in _tracked]
         check('source zip ships only git-tracked files', not _stray,

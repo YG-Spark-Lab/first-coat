@@ -1,14 +1,24 @@
-# Core geometry stack (versions verified against the bundled runtime)
-numpy>=2.0
-trimesh>=5.2
-shapely>=2.0
+# Core geometry stack. Floors are releases verified to install on the declared
+# tested floor (Python 3.11) and, where 3.11 allows it, set to what the bundled
+# runtime actually ships: numpy 2.5.x, scipy 1.18.x and networkx 3.7 declare
+# Requires-Python >=3.12, so raising to them would silently drop 3.11 source
+# installs and those three stay one series back. The bundled portable runtime
+# ships 3.12.16 with numpy 2.5.5 / scipy 1.18.1 / networkx 3.7 /
+# scikit-image 0.26.0, i.e. above these floors - a floor is the minimum a source
+# install must satisfy, checked against PyPI requires_python on 2026-12-14.
+numpy>=2.4.6
+trimesh>=5.2.4
+shapely>=2.2.0
 mapbox-earcut
-scipy>=1.13
+scipy>=1.17.1
 manifold3d>=4.0
-networkx>=3.3
+networkx>=3.6.1
 # XML parsing (trimesh transitive). Floor pinned to the 2026-04 security
 # release: CVE-2026-41066 (XXE via iterparse/ETCompatXMLParser, CVSS 7.5)
-# affects <6.1.0 and is fixed in 6.1.0.
+# affects <6.1.0 and is fixed in 6.1.0. Deliberately NOT raised to the newest
+# 6.2.1: this line encodes the security boundary, and a higher floor would only
+# exclude users on a patch level we have no complaint about (the bundled runtime
+# already carries 6.2.1).
 lxml>=6.1.0
 # Extra format support (all open, non-proprietary, bundlable):
 # DAE needs pycollada; BINVOX needs charset-normalizer;
@@ -21,7 +31,7 @@ cadquery==2.5.1
 openpyxl
 # binvox non-manifold fallback: marching-cubes rebuild (keeps manifold watertight
 # when voxel diagonal contact breaks the block mesh)
-scikit-image>=0.24
+scikit-image>=0.26.0
 # Image decoding via imageio (trimesh) / scikit-image. Floor pinned to the
 # 2026-10 security release: ~30 CVEs incl. CVE-2026-112900 (EPS->Ghostscript
 # RCE) and CVE-2026-96639 (multi-frame OOB write, CVSS 9.8) fixed in 13.0.0.

@@ -140,8 +140,12 @@ BINVOX is voxel-rebuilt, with up to half-a-voxel of inherent quantization error.
 | **🇺🇸 English** | [FirstCoat-v1.0.1-win64-full-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-full-en-US.zip) | [FirstCoat-v1.0.1-win64-STL-only-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-STL-only-en-US.zip) |
 | **🇨🇳 中文** | [FirstCoat-v1.0.1-win64-full-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-full-zh-CN.zip) | [FirstCoat-v1.0.1-win64-STL-only-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-STL-only-zh-CN.zip) |
 
-> Most people want the **full edition**; if you only need STL → STL,
-> the **STL-only edition** is smaller and simpler.
+> Most people want the **full edition**. The **STL-only edition** only narrows the
+> tool down to STL input and STL output — the interface hides the other formats and
+> the format picker offers STL alone. It ships the *same* bundled Python runtime, so
+> it is not a smaller download: measured on v1.0.1 it is 75,847 bytes larger than
+> the full edition, because the longer folder name is recorded twice in each of the
+> 9,456 archive entries. Pick it for simplicity, not for size.
 
 ## Quick start
 

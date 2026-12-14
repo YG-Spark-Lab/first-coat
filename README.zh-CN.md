@@ -132,7 +132,10 @@
 | **🇨🇳 中文** | [FirstCoat-v1.0.1-win64-full-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-full-zh-CN.zip) | [FirstCoat-v1.0.1-win64-STL-only-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-STL-only-zh-CN.zip) |
 | **🇺🇸 English** | [FirstCoat-v1.0.1-win64-full-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-full-en-US.zip) | [FirstCoat-v1.0.1-win64-STL-only-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-STL-only-en-US.zip) |
 
-> 大多数人下载**完整版**即可；如果你只需要 STL → STL，**STL 专用版**更小更简单。
+> 大多数人下载**完整版**即可。**STL 专用版**只是把工具收窄成「只收 STL、只出 STL」：
+> 界面隐藏其他格式，格式下拉框也只剩 STL。它内置同一套 Python 运行时，所以**并不是体积更小**
+> ——按 v1.0.1 实测反而大 75,847 字节，因为更长的目录名要在 9456 个归档条目里各记两处。
+> 选它是为了界面简单，不是为了省空间。
 
 ## 快速上手
 
