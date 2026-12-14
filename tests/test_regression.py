@@ -242,12 +242,13 @@ def run_script_checks():
     # 已改关键字形式 if errorlevel 1（执行期判定，同 run.bat 的
     # if not errorlevel 1 口径）。不用延迟展开：install.bat 有两处 echo 含
     # 感叹号（available! / complete!），实测启用延迟展开会被吞。锚点：
-    # 关键字形式恰好 1 处；`if %errorlevel% neq 0 (` 恰好 1 处（外层依赖
-    # 探测，顶层语句本身正确），嵌套判断若回退到 %errorlevel% 计数变 2 即红。
+    # 关键字形式恰好 2 处（第 83 轮起：嵌套回退 + install.ps1 结果检查，
+    # 第二处见下方第 83 轮块）；`if %errorlevel% neq 0 (` 恰好 1 处（外层
+    # 依赖探测，顶层语句本身正确），嵌套判断若回退到 %errorlevel% 计数变 2 即红。
     with open(os.path.join(ROOT, 'install.bat'), 'rb') as f:
         ib = f.read()
-    check('install.bat nested fallback uses errorlevel keyword form',
-          ib.count(b'if errorlevel 1 (') == 1)
+    check('install.bat failure checks use errorlevel keyword form',
+          ib.count(b'if errorlevel 1 (') == 2)
     check('install.bat nested fallback not parse-time %errorlevel%',
           ib.count(b'if %errorlevel% neq 0 (') == 1)
     # 第 78 轮：where python 命中不等于真有系统 Python——Microsoft Store 应用
@@ -258,6 +259,24 @@ def run_script_checks():
     check('install.bat Store-alias branch message accurate',
           b'no usable system Python' in ib
           and b'system Python found but dependencies missing' not in ib)
+    # 第 83 轮：install.ps1 对快捷方式创建失败零上报——Save() 抛 COM 异常时
+    # 脚本以未捕获错误终止，而 PowerShell 未捕获的终结错误仍以退出码 0 结束
+    # （本机实测：向不存在目录 Save 抛 DirectoryNotFoundException 后
+    # EXITCODE=0），install.bat 紧随其后的成功横幅遂无条件打印：用户以为
+    # 装完，实际快捷方式一个都没有（同第 75/79/81 轮吞失败误导模式，
+    # install.ps1 是最后一个带此模式的用户入口脚本）。已修：run.bat 预检 +
+    # 每个快捷方式 Save 后复核落盘，任一失败以码 1 结束；install.bat 在
+    # 调用后加关键字形式失败分支。锚点取语句形态，注释不含锚点串
+    # （第 79 轮教训）。
+    with open(os.path.join(ROOT, 'install.ps1'), 'rb') as f:
+        ips1 = f.read()
+    _exit1 = sum(1 for ln in ips1.split(b'\n') if ln.strip() == b'exit 1')
+    check('install.ps1 verifies each shortcut on disk',
+          ips1.count(b'Test-Path') >= 2)
+    check('install.ps1 leaves code 1 on both failure paths',
+          _exit1 == 2)
+    check('install.bat surfaces install.ps1 failure',
+          b'ERROR: shortcut creation failed' in ib)
     # 第 81 轮：setup_env.bat 对 pip 失败重试后不再判定 errorlevel——清华源与
     # 官方源双双失败时仍打印 Done!，用户以为依赖已装好，运行主程序才报缺包
     # 并被告知「请运行 setup_env.bat」，陷入死循环（同第 79 轮 upload_assets

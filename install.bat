@@ -62,6 +62,15 @@ if %errorlevel% neq 0 (
 :: Step 3: Create shortcuts
 echo [3/3] Creating shortcuts...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%APP_DIR%install.ps1"
+:: Round 83: install.ps1 now leaves code 1 when a shortcut cannot be created
+:: or verified. Surface that instead of printing the success banner. Keyword
+:: form if errorlevel 1 is parse-safe inside a block (round 75 note above).
+:: Keep the echo below paren-free: round parens inside a cmd block break it.
+if errorlevel 1 (
+    echo        ERROR: shortcut creation failed, see messages above
+    pause
+    exit /b 1
+)
 
 echo.
 echo === Installation complete! ===
