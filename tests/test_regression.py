@@ -194,9 +194,16 @@ def run_workflow_checks():
     # 的 action 主版本（checkout@v4 / setup-python@v5 / upload-artifact@v4,v5）
     # 已无法启动。守卫禁止回退到这些版本（changelog 2026-09-24）。
     # 只扫描 uses: 行，注释里提及旧版本号不算回退。
+    # 第 50 轮：步骤的 uses 键有两种合法 YAML 形态——单键步「- uses: x@vN」
+    # 与多键步「- name: x」换行后独占一行的「uses: x@vN」（docs.github.com
+    # workflow-syntax 官方示例即后者）。旧过滤只收前者，而 release.yml 的
+    # 两处 upload-artifact@v6 均为后者，下方 v4/v5 回退检查对其完全失明
+    # （篡改实证：@v6 回退 @v5 旧过滤不报、新过滤即红）。两形态都收；
+    # 注释行以 # 开头、不会命中，排除注释的初衷不变。
     def uses_only(yaml_text):
         return '\n'.join(l for l in yaml_text.splitlines()
-                         if l.strip().startswith('- uses:'))
+                         if l.strip().startswith('- uses:')
+                         or l.strip().startswith('uses:'))
     ci_uses = uses_only(ci)
     rel_uses = uses_only(text)
     check('ci.yml free of Node20-era action versions',
