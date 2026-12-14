@@ -14,6 +14,16 @@
 # - cadquery / cadquery-ocp-novtk are ignored on purpose: requirements.txt
 #   pins cadquery==2.5.1 paired with the matching OCP build, so an
 #   unreviewed bump can break STEP/IGES import. Bumps there stay manual.
+# - numpy >=2.5, scipy >=1.18 and networkx >=3.7 are ignored on purpose: those
+#   releases declare Requires-Python >=3.12 (verified on PyPI), while
+#   requirements.txt declares a tested floor of Python 3.11 and both workflows
+#   pin 3.11. Without this the grouped PR cannot resolve and its check fails on
+#   every cycle (round 97: PR #3 then PR #5 were red for exactly this reason).
+#   Patch-level bumps inside the current series stay enabled. Revisit by raising
+#   the tested floor to 3.12 first, then delete these ranges, then re-run the
+#   version update - guard 179 in tests/test_regression.py fails if the order is
+#   reversed. Ranges use the PEP 440 form, which is the "standard pattern for the
+#   package manager" that the Dependabot options reference prescribes for pip.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -33,6 +43,14 @@ updates:
     ignore:
       - dependency-name: "cadquery"
       - dependency-name: "cadquery-ocp-novtk"
+      # See the header note: these three series are the first releases to drop
+      # Python 3.11, so they must not be auto-proposed while the floor is 3.11.
+      - dependency-name: "numpy"
+        versions: [">= 2.5"]
+      - dependency-name: "scipy"
+        versions: [">= 1.18"]
+      - dependency-name: "networkx"
+        versions: [">= 3.7"]
     groups:
       python-deps:
         applies-to: version-updates

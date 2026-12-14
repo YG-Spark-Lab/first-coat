@@ -739,12 +739,26 @@ def run_workflow_checks():
             ug = f.read()
         check('%s FAQ Q6 matches isolated-temp + startup cleanup' % usage,
               stale not in ug and fresh_iso in ug and fresh_age in ug)
+    # 第 97 轮：把两条安全下限守卫从「字面等于某行」改为「数值不低于边界」。
+    # 字面锚点有个副作用：Dependabot 提出合法的新下限（如 lxml 6.1.0→6.2.1）时
+    # 守卫反而变红，等于用测试把某一份版本焊死，与安全意图（不得回到受影响版本）
+    # 并不等价。改为数值比较后，「不许回退」仍然生效，「允许上抬」不再误伤。
+    def _floor(name, _req=req):
+        m = re.search(r'^' + name + r'>=([0-9]+(?:\.[0-9]+)*)$', _req, re.M)
+        if not m:
+            return None
+        parts = [int(x) for x in m.group(1).split('.')]
+        while len(parts) < 3:
+            parts.append(0)
+        return tuple(parts[:3])
+
     # 第 59 轮：依赖安全下限防回退。第 52 轮已联网核实 CVE-2026-41066
     # （lxml XXE，CVSS 7.5，<6.1.0 受影响、6.1.0 修复），却只抬了 pillow
     # 下限、lxml>=5.0 原样保留——源码安装仍可能解析到有漏洞的 5.x。
     # 下限已抬到 6.1.0（捆绑 runtime 6.2.1 / 系统 6.2.0 均满足），此守卫防回退。
     check('requirements.txt lxml floor >= 6.1.0 (CVE-2026-41066)',
-          re.search(r'^lxml>=6\.1\.0$', req, re.M) is not None)
+          _floor('lxml') is not None and _floor('lxml') >= (6, 1, 0),
+          'floor=%r' % (_floor('lxml'),))
     # 第 60 轮：第 59 轮只给 lxml 补了防回退守卫，pillow>=13.0.0（第 52 轮抬的
     # 2026-10 安全基线：约 30 条公告，含 CVE-2026-112900 EPS->Ghostscript RCE 与
     # CVE-2026-96639 多帧 OOB 写 CVSS 9.8，均 13.0.0 修复）却无守卫——requirements.txt
@@ -754,7 +768,8 @@ def run_workflow_checks():
     # networkx/openpyxl/scikit-image/manifold3d/cadquery/charset-normalizer/pycollada/
     # mapbox-earcut 均无 2026 新公告——现有下限全部覆盖，仅补 pillow 守卫防回退。
     check('requirements.txt pillow floor >= 13.0.0 (2026-10 security release)',
-          re.search(r'^pillow>=13\.0\.0$', req, re.M) is not None)
+          _floor('pillow') is not None and _floor('pillow') >= (13, 0, 0),
+          'floor=%r' % (_floor('pillow'),))
     # 第 55 轮：/api/upload 的临时文件曾直接写 %TEMP% 根目录下的原始文件名——
     # 批量队列里两个不同文件夹的同名文件（如 bracket.stl）共用同一路径，后上传的
     # 静默覆盖先上传的；前端两条目拿到同一个 serverPath，预览/生成/截面缓存键
@@ -1077,11 +1092,27 @@ def run_workflow_checks():
     # >=3.12；CI 与发布门禁跑 3.11，pip 直接 "No matching distribution found"（CI #76
     # 红因）。口径定为「不升 Python 就吃 3.11 能装的最高一档」，故此处钉死三行下限，
     # 谁把它们抬过 3.11 上限谁当场变红，而不是等 pip 在安装步骤炸。
+    # 区间而非定值：允许系列内补丁级上抬（numpy 2.4.7 等），只禁止跨过 3.12 门槛。
+    _f_np = _floor('numpy')
+    _f_sp = _floor('scipy')
+    _f_nx = _floor('networkx')
+    _f_si = _floor('scikit-image')
     check('requirements floors stay installable on the declared 3.11 floor',
-          re.search(r'^numpy>=2\.4\.6$', req, re.M) is not None
-          and re.search(r'^scipy>=1\.17\.1$', req, re.M) is not None
-          and re.search(r'^networkx>=3\.6\.1$', req, re.M) is not None
-          and re.search(r'^scikit-image>=0\.26\.0$', req, re.M) is not None)
+          _f_np is not None and (2, 4, 6) <= _f_np < (2, 5, 0)
+          and _f_sp is not None and (1, 17, 1) <= _f_sp < (1, 18, 0)
+          and _f_nx is not None and (3, 6, 1) <= _f_nx < (3, 7, 0)
+          and _f_si is not None and _f_si >= (0, 26, 0),
+          'numpy=%r scipy=%r networkx=%r scikit-image=%r' % (_f_np, _f_sp, _f_nx, _f_si))
+    # 第 97 轮：dependabot.yml 必须继续挡住那三档 3.12-only 版本（181→182）。守卫 #179
+    # 管住「下限不许抬过 3.11 上限」，但挡不住 Dependabot 每周重新提出同一份 PR：本轮
+    # PR #3 被 supersede 后立刻长出 PR #5，内容一致、检查同样红。故把 ignore 区间也钉住，
+    # 让「先升 tested floor 再删区间」成为唯一可行顺序（两处任一被删都会红在这里）。
+    _db = open(os.path.join(ROOT, '.github', 'dependabot.yml'), encoding='utf-8').read()
+    check('dependabot.yml ignores the three Python-3.12-only floor ranges',
+          'dependency-name: "numpy"' in _db and 'versions: [">= 2.5"]' in _db
+          and 'dependency-name: "scipy"' in _db and 'versions: [">= 1.18"]' in _db
+          and 'dependency-name: "networkx"' in _db and 'versions: [">= 3.7"]' in _db
+          and 'dependency-name: "cadquery"' in _db)
     # 第 97 轮：STL-only 文案的「体积更小」误述防回潮（179→180）。第 96 轮量化证明
     # STL-only 反而大 75,847 字节（条目数相同，长目录名在 9456 条里各记两处），双版
     # README 却写着「更小更简单 / smaller and simpler」，用户会按体积去挑版本。守卫双向

@@ -1004,3 +1004,33 @@ test_regression.py/firstcoat.py 纯 CRLF 无 BOM，README.md 与 requirements-de
 包（README.txt / 说明.txt），故 4 只 ZIP + 源码包 + SHA256SUMS 六件资产需再重建替换一轮；
 ②分支保护最小清单待用户在网页端点选（我不能代设）；③Dependabot PR #3 由用户决定关闭或改写
 （其现方案与 3.11 地板不相容，留着 CI 会一直红）。
+
+### 同轮补记（二）：断掉 Dependabot 的每周重犯循环
+
+上面「待完善 ③」低估了这个循环：PR #3 被 supersede 自动关闭后，下一轮依赖检查立刻长出了
+**PR #5**（head 6cfed36 / base b61bb80），内容与 PR #3 同源——把 numpy 抬到 2.5.5、scipy 抬到
+1.18.1、networkx 抬到 3.7（另含 lxml 6.1.0→6.2.1），检查 `check regression => completed/failure`
+的原因与 PR #3 完全一致：这三档是各系列**首个放弃 Python 3.11** 的版本（PyPI 实测 Requires-Python
+`>=3.12`），而 `requirements.txt` 声明的 tested floor 与两个 workflow 的 `python-version` 都是 3.11，
+合并即装不出来。只要不声明忽略区间，每周都会重开一张同样红的 PR——关闭不是解法。
+
+改两处（与 cadquery / cadquery-ocp-novtk 的既有 `ignore` 先例同构）：
+
+1. `.github/dependabot.yml` 的 pip 段增加三条版本区间：`numpy [">= 2.5"]`、
+   `scipy [">= 1.18"]`、`networkx [">= 3.7"]`。区间写法取官方口径「define a range, use the
+   standard pattern for the package manager」，pip 即 PEP 440 比较式；区间内的补丁级上抬
+   （如 numpy 2.4.7）仍照常提出，只挡住跨 3.12 门槛的那一档。头注写明解锁顺序：**先把 tested
+   floor 抬到 3.12 → 再删这三条区间 → 然后才允许版本更新**，顺序反了守卫 #179 会红。
+2. 两条安全下限守卫从「字面等于某行」改为「数值不低于边界」：`_floor()` 解析 `name>=x.y.z`
+   成三元组后比较（lxml `>= (6,1,0)`、pillow `>= (13,0,0)`）。字面锚点会让 Dependabot 提出的
+   **合法**新下限（lxml 6.1.0→6.2.1）反过来把 CI 判红，等于用测试把某一份版本焊死，与「不得
+   回到受影响版本」的安全意图并不等价。#179 同步改为区间判断：`2.4.6 <= numpy < 2.5.0` 等。
+3. 新增 #182 把三条 `ignore` 区间本身钉住（181→182）：配置文件与守卫 #179 互为条件，任一
+   侧被「顺手清理」都会在这里失败，避免下一次又靠人肉发现。
+
+**验证**：`yaml.safe_load` 解析 `dependabot.yml` 后 pip 段 `ignore` 恰为 5 条（2 条整包 + 3 条
+带区间）；`py_compile` 干净；回归 **182/182**；`test_regression.py` 仍纯 CRLF 无 BOM（CR=1224
+LF=0），`dependabot.yml` 保持纯 LF（git 的 `text=auto` 提示属既有基线，非本轮引入）。
+
+**处置**：PR #5 与 PR #3 属同一方案，本轮不合并也不手工改写其分支；配置落地后由 Dependabot
+按新区间重算——lxml 一项保留为可正常变绿的 PR，其余三项不再被提出。
