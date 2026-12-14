@@ -212,6 +212,21 @@ def run_script_checks():
           and os.path.getsize(_og_png) < 1024 * 1024,
           '%d bytes' % (os.path.getsize(_og_png)
                         if os.path.isfile(_og_png) else -1))
+    # 第 75 轮：install.bat 的依赖安装嵌套在 if 括号块内，嵌套判断曾用
+    # %errorlevel%——cmd 对括号块整体在解析期展开一次，该值定格为块外 python
+    # 探测的非零退出码，导致清华源装成功后仍无条件再跑官方源 pip install
+    # （本机实测：镜像 exit 0 仍走回退分支；pypi.org 对国内用户常超时）。
+    # 已改关键字形式 if errorlevel 1（执行期判定，同 run.bat 的
+    # if not errorlevel 1 口径）。不用延迟展开：install.bat 有两处 echo 含
+    # 感叹号（available! / complete!），实测启用延迟展开会被吞。锚点：
+    # 关键字形式恰好 1 处；`if %errorlevel% neq 0 (` 恰好 1 处（外层依赖
+    # 探测，顶层语句本身正确），嵌套判断若回退到 %errorlevel% 计数变 2 即红。
+    with open(os.path.join(ROOT, 'install.bat'), 'rb') as f:
+        ib = f.read()
+    check('install.bat nested fallback uses errorlevel keyword form',
+          ib.count(b'if errorlevel 1 (') == 1)
+    check('install.bat nested fallback not parse-time %errorlevel%',
+          ib.count(b'if %errorlevel% neq 0 (') == 1)
 
 
 def run_workflow_checks():

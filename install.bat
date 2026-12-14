@@ -43,7 +43,11 @@ echo [2/3] Checking dependencies...
 if %errorlevel% neq 0 (
     echo        Installing dependencies...
     "%APP_DIR%runtime\python.exe" -m pip install -r "%APP_DIR%requirements.txt" -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn --no-warn-script-location
-    if %errorlevel% neq 0 (
+    :: NOTE: keyword form "if errorlevel 1" is deliberate. %errorlevel% inside a
+    :: parenthesized block is expanded once when the block is parsed, i.e. before
+    :: the mirror install ran, so "%errorlevel% neq 0" here is always true and the
+    :: official-index fallback would run even after a successful Tsinghua install.
+    if errorlevel 1 (
         echo        Tsinghua mirror failed, trying official...
         "%APP_DIR%runtime\python.exe" -m pip install -r "%APP_DIR%requirements.txt" --no-warn-script-location
     )
