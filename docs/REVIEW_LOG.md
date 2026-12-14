@@ -363,3 +363,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②CI 环境无 PyYAML，新逐 job 守卫在 CI 跳过（与既有 yaml 条件守卫同口径），如需 CI 覆盖可把 PyYAML 加入 requirements.txt——属改变 CI 依赖，待用户确认；③本轮仅改测试文件，不影响 ZIP 内容物与 release 产物
 - 状态：PASS
+
+## 第 52 轮（定时增量优化）— requirements.txt 漏列 pillow：与自身「已按捆绑 runtime 核实」约定不一致，且缺 2026-10 安全基线
+- 方向：依赖清单完整性与传递依赖安全下限（历史 51 轮未覆盖 pillow；第 22 轮查 requirements 可复现性、第 46 轮查 Python 版本声明，均未核对「清单完整性 vs 文件自身约定」；本轮先排除 160/161 层索引——已定论不在本仓：FirstCoat 全链路按高度切割、前端仅透传 layer，无层索引数组，继续追查属重复检查）；开工时 git status 干净、HEAD=origin/main=7fd2f06
+- 发现问题：requirements.txt 首行自称「Core geometry stack (versions verified against the bundled runtime)」，并已显式固定 trimesh 的四个传递依赖（mapbox-earcut/networkx/lxml/scipy，各附理由注释），却漏了同为传递依赖且同样在捆绑 runtime 中核实过的 pillow（runtime 实测 13.0.0，经 imageio→trimesh 与 scikit-image 两条链引入，pip show Required-by 证实）。清单相对自身约定不完整，且 pillow 恰是 2026-10 安全公告密集区——源码安装若经旧解析器/离线镜像解析到 <13.0.0，将引入约 30 个未修补 CVE
+- 联网核实：①pillow.readthedocs.io 13.0.0 发布说明（2026-10-16）——安全段一次性修复约 30 个 CVE，含 Critical 级 CVE-2026-96639（多帧加载器跨模式复用陈旧 native 存储致 OOB 写/MPO 路径可命令执行）、CVE-2026-112398/112403（JPEG 解码器缓冲区溢出）、CVE-2026-112900（EPS 文件名参数注入 Ghostscript→RCE）、CVE-2026-112393（TIFF 编码器堆溢出）等；②GHSA-v9pv-5gc8-w2m6 确认影响范围 >=11.0.0,<13.0.0、修补版 13.0.0——捆绑 runtime 的 13.0.0 不受影响，且 PyPI 显示 13.0.0 即当前最新版（未 yanked）；③CVE-2026-41066（lxml XXE，CVSS 7.5）影响 <6.1.0、6.1.0 修复——runtime lxml 6.2.1 与系统 6.2.0 均不受影响；④trimesh 5.2.4 元数据仅 Requires numpy，pillow 经 imageio/scikit-image 间接引入，确认其传递依赖身份
+- 修复：requirements.txt 在 scikit-image 后新增 `pillow>=13.0.0`，注释说明引入链（imageio/trimesh、scikit-image）与下限来源（2026-10 安全发布，列 CVE-2026-112900/CVE-2026-96639）。与既有四个传递依赖的固定口径一致；下限 13.0.0 与 runtime 实测版本吻合，且 pillow 13.0.0 自身 requires_python>=3.11 与第 46 轮测试地板（3.11）相容，无冲突
+- 验证：系统 Python（Accio pre-install 3.12.2，含 PyYAML）完整回归 86/86 ALL PASS（含第 46 轮 requirements.txt 三项守卫：floor 声明存在、README 双版 3.11 对齐）；改动仅 requirements.txt 一处，无代码行为变更
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②本轮 requirements.txt 改动会随下次 ZIP 重建自然带上（与第 45 轮 build_variants.py 同口径），本轮不重建；③捆绑 runtime openpyxl 版本口径存疑（REVIEW_LOG 第 44 轮记「实际导入 3.1.5」，本轮 pip list 显示 3.1.2），待 ZIP 重建时一并核对
+- 状态：PASS
