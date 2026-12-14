@@ -630,3 +630,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传+tag 用户已明确留到下次再做且旧版本资产只增不删，本轮 install.bat 文案修复会随重建自然带上；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③本步骤用 pwsh 内置 Parser，未引入 PSScriptAnalyzer——后者能查风格与潜在 bug 但需装模块且规则集有争议，留待用户决策；④本轮改动进 install.bat 与 tests/，install.bat 属便携 ZIP 内容但随下次重建自然带上，本轮不单独重建
 - 状态：PASS
+
+## 第 79 轮（定时增量优化）— upload_assets.ps1 吞掉资产上传失败：重试耗尽仍退出码 0，调用方误判全部上传成功
+- 方向：发布工具脚本功能逻辑（前 78 轮未覆盖——第 35 轮只做脱敏参数化、第 54 轮修默认资产漏 SHA256SUMS.txt，逐资产重试与失败上报逻辑从未审计；upload_assets.ps1 不进便携 ZIP，改动不触及交付物；开工时 git status 干净、HEAD=origin/main=2737179）
+- 发现问题：foreach 逐资产上传，单资产 4 次重试耗尽后仅 Write-Output "FAIL: " 并继续下一个，循环结束后无条件打印 "ALL DONE"——脚本最后一条语句是成功横幅，退出码恒 0。token 失效、网络中断、ReleaseId 错误等任何导致全量失败的场景，调用方检查 $LASTEXITCODE 或 && 链式判断都会得到「全部上传成功」的假象，Release 资产静默缺失直到发布后才暴露。脚本开头自己立下「NEVER hardcode tokens」的纪律，却对失败信号这一发布工具最基本的契约失守
+- 联网核实：①PowerShell 通行口径（StackOverflow/28724388、Microsoft About_Exiting）——脚本失败必须 xit 非零，由调用方读 $LASTEXITCODE；「吞错后以输出语句收尾」是常见反模式；②GitHub REST releases/assets 文档（docs.github.com/en/rest/releases/assets）复核资产上传端点 uploads.github.com 仍为现行口径、无弃用公告，脚本上传方式本身有效，仅失败上报缺陷需修
+- 修复：①新增 $failedAssets 收集失败资产名，循环后非空则打印失败汇总并 xit 1，"ALL DONE" 只在全部成功时打印（成功路径输出与退出码零变化）；②失败分支加 4 行英文注释记录根因，防后人不明就里改回；③test_regression.py 新增 1 项守卫（140→141）：$failedAssets 在场 + 缩进语句形态的 xit 1 必须位于 Write-Output "ALL DONE" 横幅之前（顺序反了等于失败后仍打印成功语，与旧缺陷同义）。锚点取语句形态而非裸字面量——本轮实证过注释文字里的同名字样会撞锚点：首版注释含「exit 1」与「ALL DONE」，其位置早于真实代码行，守卫自伤恒红，当场改为语句形态锚点并改述注释
+- 验证：拦截能力实证——把失败收集与 exit 1 块整体还原回旧形态后恰 1 项新守卫 FAIL，恢复后双环境完整回归 ALL PASS（系统 Python 3.12.2 与 FirstFlood_v1.3 捆绑 runtime 3.12.8 均 0 failure(s)，守卫 140→141）；PS1 Parser API 解析 0 错误（第 77 轮 CI 同口径）；upload_assets.ps1 维持纯 CRLF（70/70）无 BOM 纯 ASCII，test_regression.py 纯 CRLF（773/773）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传+tag 用户已明确留到下次再做且旧版本资产只增不删；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；verify_zip.py 硬编码 v1.0.0 三处与 rebuild_src.ps1 的 -Version 默认值同属版本升级时须同步的点，并入该项；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②upload_assets.ps1 对 401/403 类客户端错误也做 4×20s 无差别重试，可在未来某轮区分 4xx 快速失败与 5xx/网络重试；③内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；④本轮改动进 scripts/ 与 tests/，不进四个便携 ZIP，随下次源码包重建自然带上
+- 状态：PASS

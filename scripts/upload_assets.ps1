@@ -37,6 +37,7 @@ $h = @{
     "User-Agent"     = "firstcoat-release"
     "Content-Type"   = "application/octet-stream"
 }
+$failedAssets = @()
 foreach ($f in $Assets) {
     $name = [Uri]::EscapeDataString($f)
     $uri = "https://uploads.github.com/repos/$repo/releases/$ReleaseId/assets?name=$name"
@@ -53,6 +54,17 @@ foreach ($f in $Assets) {
             Start-Sleep 20
         }
     }
-    if (-not $ok) { Write-Output "FAIL: $f" }
+    if (-not $ok) {
+        # Round 79: a failed asset used to print FAIL and keep going, and the
+        # script still ended with exit code 0 because the final success banner
+        # was its last statement. A caller checking $LASTEXITCODE would believe
+        # every asset was uploaded. Collect the failures and exit non-zero below.
+        Write-Output "FAIL: $f"
+        $failedAssets += $f
+    }
+}
+if ($failedAssets.Count -gt 0) {
+    Write-Output "FAILED: $($failedAssets.Count) asset(s) not uploaded: $($failedAssets -join ', ')"
+    exit 1
 }
 Write-Output "ALL DONE"

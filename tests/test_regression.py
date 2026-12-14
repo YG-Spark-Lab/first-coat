@@ -159,6 +159,19 @@ def run_script_checks():
     check('upload_assets.ps1 uploads SHA256SUMS.txt by default',
           b"SHA256SUMS.txt" in up_b
           and b"Join-Path $Dist 'SHA256SUMS.txt'" in up_b)
+    # 第 79 轮：upload_assets.ps1 曾吞掉单资产上传失败——4 次重试耗尽后只打印
+    # FAIL 并继续下一个，脚本最后一条语句是 Write-Output "ALL DONE"，退出码恒 0。
+    # 调用方（或未来的发布自动化）检查 $LASTEXITCODE 会误判全部资产已上传。
+    # PowerShell 通行口径（StackOverflow/28724388、Microsoft About_Exiting）：
+    # 脚本失败须 exit 非零。现已收集失败资产并在末尾 exit 1，ALL DONE 只在全部
+    # 成功时打印。锚点：失败收集变量在场 + 缩进语句形态的 exit 1 必须位于
+    # Write-Output "ALL DONE" 成功横幅之前（顺序反了等于失败后仍打印成功语，
+    # 与旧缺陷同义）。锚点取语句形态而非裸字面量：本轮实证过注释文字里的
+    # 同名字样会撞锚点（首版注释含 exit 1 / ALL DONE 致守卫自伤恒红），
+    # 语句形态（4 空格缩进的 exit 1、带 Write-Output 前缀的横幅）不会被注释误伤。
+    check('upload_assets.ps1 exits non-zero when any asset fails',
+          b'$failedAssets' in up_b
+          and up_b.index(b'    exit 1') < up_b.index(b'Write-Output "ALL DONE"'))
     # 第 73 轮：build_variants.py 的 runtime 拷贝进度打印曾硬编码「(539MB)」，
     # 而 runtime 体积随依赖增删浮动（第 71 轮实测 540.9MB、本轮实测 567.2MB），
     # 硬编码数字两轮之内即失真。已改为拷贝前实测目录体积；此守卫锚定「打印在、
