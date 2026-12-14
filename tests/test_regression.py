@@ -172,6 +172,16 @@ def run_script_checks():
     check('upload_assets.ps1 exits non-zero when any asset fails',
           b'$failedAssets' in up_b
           and up_b.index(b'    exit 1') < up_b.index(b'Write-Output "ALL DONE"'))
+    # 第 80 轮：upload_assets.ps1 曾对一切异常 4×20s 无差别重试——401(token 失效)、
+    # 403(无权限)、404(ReleaseId 错误)、422(同名资产已存在) 等客户端错误重试也
+    # 必然失败，每资产白等 80s 且把真实错误埋进 retry 行。已从异常提取 HTTP 状态码
+    # (PS 5.1 WebException 与 pwsh 7 HttpResponseException 均走 .Response.StatusCode，
+    # 网络层失败无 Response 保持 $null 仍走重试)，4xx 除 429 外快速失败；429 限流与
+    # 5xx 属瞬时错误保持原有重试退避。锚点取条件语句与状态提取两行的独有形态，
+    # 注释文字不复制锚点串（第 79 轮教训）。
+    check('upload_assets.ps1 fast-fails on 4xx client errors (except 429)',
+          b'$sc -ge 400 -and $sc -lt 500 -and $sc -ne 429' in up_b
+          and b'[int]$_.Exception.Response.StatusCode' in up_b)
     # 第 73 轮：build_variants.py 的 runtime 拷贝进度打印曾硬编码「(539MB)」，
     # 而 runtime 体积随依赖增删浮动（第 71 轮实测 540.9MB、本轮实测 567.2MB），
     # 硬编码数字两轮之内即失真。已改为拷贝前实测目录体积；此守卫锚定「打印在、

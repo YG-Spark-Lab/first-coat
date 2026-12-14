@@ -640,3 +640,14 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传+tag 用户已明确留到下次再做且旧版本资产只增不删；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；verify_zip.py 硬编码 v1.0.0 三处与 rebuild_src.ps1 的 -Version 默认值同属版本升级时须同步的点，并入该项；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②upload_assets.ps1 对 401/403 类客户端错误也做 4×20s 无差别重试，可在未来某轮区分 4xx 快速失败与 5xx/网络重试；③内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；④本轮改动进 scripts/ 与 tests/，不进四个便携 ZIP，随下次源码包重建自然带上
 - 状态：PASS
+
+## 第 80 轮（定时增量优化）— upload_assets.ps1 对 401/403/404/422 客户端错误也做 4×20s 无差别重试，token 失效时每资产白等 80s 才报错
+- 方向：发布工具脚本错误分类（第 79 轮待完善②明确点名「可在未来某轮区分 4xx 快速失败与 5xx/网络重试」；前 79 轮中第 35 轮做脱敏参数化、第 54 轮修默认资产漏 SHA256SUMS.txt、第 79 轮修失败吞没，重试分类逻辑从未审计；开工时 git status 干净、HEAD=origin/main=007ff94）
+- 发现问题：catch 块对一切异常一视同仁——打印 retry 后 Start-Sleep 20 再试，4 次耗尽才 FAIL。401(token 失效/过期)、403(无权限)、404(ReleaseId 错误)、422(同名资产已存在) 这类客户端错误重试必然同样失败：token 失效时 5 个资产要白等 5×80s 才汇总报错，真实原因被埋在 retry 行里
+- 联网核实：①docs.github.com REST rate limits——secondary rate limit 返回 403/429 且带 Retry-After 头，官方口径为等待后重试，故 429 保留重试路径；②docs.github.com Upload a release asset——同名资产重传返回 422 且须先删旧资产（重跑非幂等），422 属真实冲突而非瞬时错误，按快速失败处理；③同页注明 502 Bad Gateway 属上游瞬时故障（可留 starter 空资产，可安全删除），5xx 重试路径合理保留
+- 修复：①catch 内从异常提取 HTTP 状态码——本机双引擎实证：Windows PowerShell 5.1 抛 WebException、pwsh 7.6 抛 HttpResponseException，两者均经 .Response.StatusCode 取值（[int] 转换对枚举与数字码通用）；网络层失败无 Response，$sc 保持 $null 走原重试路径；②4xx 除 429 外立即 break 快速失败，FAIL 行带 HTTP 状态码直指根因（401=token、403=权限、404=ReleaseId、422=同名冲突）；③429/5xx/网络错误维持 4 次×20s 退避不变；④$clientError 标记区分两种失败——重试耗尽仍打印 plain FAIL、快速失败不重复打印，$failedAssets 收集与 exit 1 语义零变化（第 79 轮契约）；⑤test_regression.py 新增 1 项守卫（141→142）：条件语句与状态提取两行独有形态锚定，注释不复制锚点串（第 79 轮教训）
+- 验证：功能实证——从真实脚本原样抽取重试循环（仅以同名函数遮蔽 Start-Sleep 使重试即时），本地测试服务器六端点矩阵：401/422 零重试快速失败、429/500/网络失败 4 次重试后 FAIL、201 正常 OK，powershell 5.1 与 pwsh 7.6 双引擎行为完全一致；拦截能力实证——条件行篡为 $false 后恰 1 项新守卫 FAIL，按行还原恢复（未用 git checkout，沿用第 64/72 轮教训）；Parser API 双引擎解析 0 错误；系统 Python（3.12.2，PyYAML 6.0.4）与 FirstFlood_v1.3 捆绑 runtime（3.12.8）双环境完整回归 142/142 ALL PASS；py_compile 通过；upload_assets.ps1 纯 CRLF（91/91）无 BOM 纯 ASCII，test_regression.py 纯 CRLF（783/783）
+- 顺带：清除 REVIEW_LOG 末尾第 79 轮残留的孤立 `#` 字节（无换行 EOF 杂散符，第 74→75 轮同类问题第二次复发——追加条目流程须复查 EOF）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传+tag 用户已明确留到下次再做且旧版本资产只增不删；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；verify_zip.py 硬编码 v1.0.0 三处与 rebuild_src.ps1 的 -Version 默认值同属版本升级时须同步的点，并入该项；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②GitHub secondary rate limit 的 403+Retry-After 场景现按快速失败处理（跨引擎读响应头成本高于收益；本脚本为手动工具，快速失败后维护者等待重跑即可，但重跑遇同名资产会 422，需先删旧资产）；③内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；④本轮改动进 scripts/ 与 tests/，不进四个便携 ZIP，随下次源码包重建自然带上
+- 状态：PASS
