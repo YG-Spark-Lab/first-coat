@@ -892,6 +892,68 @@ def run_workflow_checks():
           and fc_en.count('const modeRadio =') == 1
           and fc_en.count('if (modeRadio) modeRadio.checked = true;') == 1
           and fc_en.count("toast('Settings failed to load; using interface defaults', 'err');") == 1)
+    # 第 89 轮：文档链接的「任意渲染器」可移植性。README 双版「提 Issue」链接曾写成
+    # 根绝对路径 `(/.github/ISSUE_TEMPLATE/)`。GitHub 网页端会把裸前导斜杠解析到仓库根，
+    # 但本地 Markdown 预览（VS Code / Obsidian）与源码包离线阅读时它指向的是磁盘根目录，
+    # 链接直接失效——这是社区通称的 bare leading slash 陷阱（Codeberg/Community #252：
+    # 「the bare leading slash usually means resource at the root of the host」）。顺带排查
+    # 两类同源隐患：①指向仓库内文件的相对链接若目标没被 git 跟踪，GitHub 页面正常、
+    # 新克隆与源码包里 404（第 26 轮 .gitignore 误伤图片目录即同一失效面）；②README 英文
+    # 版带 UTF-8 BOM（EF BB BF）而中文版没有，字节级不一致会让首行图像语法在多类文本
+    # 工具里带一个不可见字符。守卫三项：受跟踪 .md 的 markdown 链接不得以 '/' 开头；
+    # 指向仓库内文件的目标必须存在；存在者在 git 可用时须被跟踪（164→168 项，
+    # 源码包内无 git 时降级为 3 项）。
+    _md_rel = []
+    for _dir, _sub, _files in os.walk(ROOT):
+        if '.git' in _dir.split(os.sep) or 'dist' in _dir.split(os.sep) \
+                or '__pycache__' in _dir.split(os.sep):
+            _sub[:] = []
+            continue
+        for _f in _files:
+            if _f.lower().endswith('.md'):
+                _md_rel.append(os.path.relpath(os.path.join(_dir, _f), ROOT).replace('\\', '/'))
+    _tracked = None
+    try:
+        import subprocess
+        _tracked = set(subprocess.check_output(
+            ['git', '-C', ROOT, 'ls-files', '-z']).decode('utf-8').split('\0'))
+    except Exception:
+        _tracked = None  # 无 git（如源码包内直接跑测试）时降级为只查存在性
+    _root_abs, _miss, _untracked = [], [], []
+    for _mp in _md_rel:
+        with open(os.path.join(ROOT, _mp), encoding='utf-8') as _f:
+            _txt = _f.read()
+        _txt = re.sub(r'```.*?```', '', _txt, flags=re.S)
+        _txt = re.sub(r'`[^`\n]*`', '', _txt)
+        for _m in re.finditer(r'\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)', _txt):
+            _d = _m.group(2).strip('<>')
+            if _d.startswith(('http://', 'https://', 'mailto:', 'data:', '#')):
+                continue
+            _fp = _d.split('#')[0]
+            if not _fp:
+                continue
+            if _fp.startswith('/'):
+                _root_abs.append('%s: %s' % (_mp, _fp))
+                continue
+            _tgt = os.path.normpath(os.path.join(
+                os.path.dirname(os.path.join(ROOT, _mp.replace('/', os.sep))), _fp))
+            if os.path.isdir(_tgt):
+                continue
+            if not os.path.exists(_tgt):
+                _miss.append('%s: %s' % (_mp, _fp))
+            elif _tracked is not None:
+                _r = os.path.relpath(_tgt, ROOT).replace('\\', '/')
+                if _r not in _tracked:
+                    _untracked.append('%s -> %s' % (_mp, _r))
+    check('tracked markdown has no root-absolute links', not _root_abs,
+          '; '.join(_root_abs[:6]))
+    check('every local markdown link target exists', not _miss, '; '.join(_miss[:6]))
+    if _tracked is not None:
+        check('every local markdown link target is git-tracked', not _untracked,
+              '; '.join(_untracked[:6]))
+    _bom = [r for r in ('README.md', 'README.zh-CN.md')
+            if open(os.path.join(ROOT, r), 'rb').read(3) == b'\xef\xbb\xbf']
+    check('both READMEs are BOM-free', not _bom, '; '.join(_bom))
     try:
         import yaml
     except ImportError:

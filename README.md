@@ -1,4 +1,4 @@
-﻿![FirstCoat — First-Layer Adhesion Film Generator](assets/banner.png)
+![FirstCoat — First-Layer Adhesion Film Generator](assets/banner.png)
 
 **FirstCoat — First-Layer Adhesion Film Generator**
 Adds a thin adhesion membrane under your model's first layer — a raft replacement
@@ -39,7 +39,7 @@ outlines the whole film and infills it — raft-like adhesion without any of the
 
 ## Real slicer test (Cura 5.13)
 
-Test model: RobotArm mechanism assembly (3.4, 176×165×25mm — gears, linkages and brackets). Printer: Voron Trident 300; material: Generic ABS (1.75mm); profile: Fast - 0.2mm (0.2mm layer height); **supports enabled, support brim disabled, build-plate adhesion type = none** (so skirt/brim cannot confuse the comparison).
+Test model: RobotArm mechanism assembly (176×165×25mm — gears, linkages and brackets). Printer: Voron Trident 300; material: Generic ABS (1.75mm); profile: Fast - 0.2mm (0.2mm layer height); **supports enabled, support brim disabled, build-plate adhesion type = none** (so skirt/brim cannot confuse the comparison).
 
 All shots below are real Cura 5.13 layer-view captures at layer 1, viewed from a near-top-down angle tilted ~15° (fit-to-window zoom inside Cura).
 
@@ -192,7 +192,7 @@ that idea turned into a tool — months of trial and error, solidified into one 
 
 I'm a relatively new developer, so the code has room to grow. You're welcome to:
 
-- Open an [Issue](/.github/ISSUE_TEMPLATE/) (please attach the model file and the log)
+- Open an [Issue](.github/ISSUE_TEMPLATE/) (please attach the model file and the log)
 - Submit a Pull Request (run the `tests/` regression suite first)
 
 Dev setup: Python 3.11+, `pip install -r requirements.txt`, then `python firstcoat.py`.
