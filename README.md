@@ -8,35 +8,7 @@ with a smooth bottom, zero Z-height penalty, warp resistance and collapse-proof 
 
 ---
 
-## Why I built this
-
-I'm a 3D printing hobbyist — and a fairly new programmer.
-
-When I first got my printer, I couldn't get ABS to work no matter how I tuned it.
-Prints warped off the plate, and supported parts were the worst: shrinkage would
-drag the supports down with them.
-
-![Warping and collapsed supports](docs/images/concept_warping_zh-CN.png)
-
-*Concept art: ABS shrinkage curls the corners up and drags supports down*
-
-After a long search with no good answer, I fell back on a "brute force" trick:
-print everything on a thick raft.
-
-It worked — until peel-off time. Rafts are painful to remove, they ruin the bottom
-finish, and any leftover bits shift your part's Z height.
-
-I lived with that for a long time. Then one day it clicked: **if a raft solves
-adhesion, why not replace it with a proper first-layer adhesion film?**
-
-FirstCoat ("first coat") is that idea turned into a tool — months of trial and
-error, solidified into one click.
-
-![Raft pain](docs/images/concept_raft_pain_zh-CN.png)
-
-*Concept art: thick rafts are hard to peel, roughen the bottom, and add Z height when residue remains*
-
-### Why a film beats a raft
+## Why a film beats a raft
 
 1. **Thin** — 0.1 mm by default: your part's Z height stays exact.
 2. **Warp resistant** — the film pulls evenly in all directions under stress, so
@@ -187,6 +159,17 @@ Full parameter reference: [User Guide](docs/USAGE.en-US.md).
 - **STEP/IGES accuracy?** CAD solids are tessellated with the OCC kernel at 0.1 mm linear deviation (the same precision slicers commonly use), keeping volume error within ±0.5%; loose IGES surfaces are sewn first automatically.
 - **"No cross-section found" on generation?** The model may be too small (normalized units) or poorly oriented — try a different orientation preset, or check that the mesh is watertight.
 - **Windows only?** The portable zips ship a win64 runtime; the code itself is cross-platform, and Linux/macOS support is on the roadmap.
+
+## Why I built this
+
+I'm a 3D printing hobbyist — and a fairly new programmer. When I first got my
+printer, I couldn't get ABS to work no matter how I tuned it: prints warped off
+the plate, and shrinkage dragged supports down with them. My workaround was a
+"brute force" trick — print everything on a thick raft. It worked until peel-off
+time: rafts are painful to remove, they ruin the bottom finish, and leftover bits
+shift your part's Z height. Then it clicked: **if a raft solves adhesion, why not
+replace it with a proper first-layer adhesion film?** FirstCoat ("first coat") is
+that idea turned into a tool — months of trial and error, solidified into one click.
 
 ## Roadmap
 

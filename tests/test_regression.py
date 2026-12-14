@@ -318,6 +318,22 @@ def run_workflow_checks():
         check('workflow python-version matches tested floor',
               ci_v == [floor] and rel_v == [floor],
               'ci=%r release=%r floor=%r' % (ci_v, rel_v, floor))
+    # 第 70 轮：README 开头不得再被个人叙事占据（用户反馈「太抽象」）。
+    # 旧版双 README 在标语之后先用约 40 行讲「Why I built this」故事并插 2 张
+    # 概念图，读者刷两屏才看到工具价值。已重构为：干货（比筏层好在哪）紧跟
+    # 标语，故事压缩成一段并移到 Roadmap 前。守卫双向锚定：①故事章节仍存在
+    # （是被后移而非删除）；②价值章节的字符位置必须早于故事章节——若有人把
+    # 故事挪回头部，位置关系反转即红。
+    for readme, value_h, story_h in (
+            ('README.md', '## Why a film beats a raft', '## Why I built this'),
+            ('README.zh-CN.md', '## 首层附着膜比筏层好在哪',
+             '## 我为什么做这个项目')):
+        with open(os.path.join(ROOT, readme), encoding='utf-8') as f:
+            rm = f.read()
+        check('%s keeps the Why-I-built-this story' % readme, story_h in rm)
+        check('%s leads with value, not the personal story' % readme,
+              rm.index(value_h) < rm.index(story_h),
+              'value@%d story@%d' % (rm.find(value_h), rm.find(story_h)))
     # 第 68 轮：USAGE 双版的上传说明与代码实际行为对齐。第 55 轮已把同名上传
     # 隔离进 mkdtemp 唯一子目录（docs.python.org tempfile.mkdtemp：随机字符目录、
     # 无竞态、调用方负责清理），第 56/57 轮又加了 2 GiB 服务端上限与前端预检
