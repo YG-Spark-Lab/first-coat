@@ -289,3 +289,13 @@
 - 提交：随本轮提交推送 origin/main
 - 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检——本轮修复后本次 push 触发的 CI 若转绿即同时证明守卫修复生效）；②用户反馈的「模型只有 160 层、代码却取第 161 层致灰色」层索引越界问题仍未定位（FirstCoat 按高度切割、无层索引数组），需用户指明该逻辑所在文件/程序后再修；③build_variants.py 的 VERSION='1.0.0' 硬编码，下次发版（v1.0.1）前须手动改
 - 状态：PASS
+
+## 第 45 轮（定时增量优化）— 发版版本号无单一事实源，tag 与 ZIP 名会错配出失效下载链接
+- 方向：发版版本号的单一事实源（历史 44 轮未覆盖；第 31 轮修的是 notes 空操作、第 44 轮修的是 source artifact 完整性，均只保证 notes「自身」正确，未核对 notes 文件名与实际 ZIP 名的跨文件同步；第 44 轮待完善③明确挂起「VERSION 硬编码」）；开工时 git status 干净、HEAD=origin/main=3fb51da
+- 发现问题：release notes 的资产名由 git tag 派生——release.yml 用 `$ref=$env:GITHUB_REF_NAME`（含前导 v，如 v1.0.1）生成 `FirstCoat-v1.0.1-...` 下载链接；而实际 ZIP 名由 build_variants.py 的 `VERSION='1.0.0'` 硬编码决定。两者只在「打 tag 时手动记得改 VERSION」才一致。若维护者打 tag v1.0.1 却忘了改 VERSION，CI 生成的 notes 会链向 `FirstCoat-v1.0.1-...`，而本地实际打出的是 `FirstCoat-v1.0.0-...`——notes 里的下载链接全部指向不存在的文件。现有「no double-v」守卫只保证 notes 侧不出现 `vv`，未覆盖这个跨文件版本同步缺口
+- 联网核实：①discuss.python.org/t/50982《How to single-source a package's version when publishing》——tag 与包版本应来自同一事实源，发布打标签与版本化应一步完成；②GitHub Community discussions/158047——git tag 指向精确提交，是发布版本的单一事实源；③release.sh 1.0.1 模式（Obsidian 插件发布论坛）——向构建脚本显式传入版本。据此定为「以 tag 为单一事实源，构建脚本接受显式版本覆盖」
+- 修复：①build_variants.py 新增 resolve_version()——版本取值 `--version` 旗标 > `FIRSTCOAT_VERSION` 环境变量 > 默认 `VERSION='1.0.0'`（默认行为完全不变），并校验 X.Y.Z 形态、拒绝前导 v 与路径分隔符（畸形值会产出与 notes 错配的畸形文件名）；main() 的 plan 与 source zip 改用解析后的 version；②release.yml「Create release notes」步骤补注释：ZIP 名来自 tag，本地构建时须 `--version 1.0.1` 与 tag 同步，使 tag 成为单一事实源；③run_workflow_checks() 新增 2 项守卫（72→74）：build_variants.py 必须支持 --version / FIRSTCOAT_VERSION 覆盖（防回退到纯硬编码）、资产名模板须保留字面量 `v` 前缀（与 tag 派生的 notes 对齐——notes 侧由既有 no-double-v 守卫保证不加字面 v，两侧各持一个 v 才吻合）
+- 验证：py_compile 通过；resolve_version 单测——默认 1.0.0、`--version 1.0.1`→1.0.1、env FIRSTCOAT_VERSION=2.5.0→2.5.0，`v1.0.1`/缺值/`1.0` 三种非法输入均被拒；`--check-only` 路径退出码 0（中英 STL-only 补丁正常）；系统 Python（Accio pre-install 3.12.2，含 PyYAML）完整回归 74/74 ALL PASS（含 2 项新守卫，yaml 条件守卫确认 release.yml 注释未破坏解析）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②160/161 层索引越界问题仍未定位，需用户指明文件/程序；③本轮改动进了 build_variants.py 与 release.yml，ZIP 重建时自然带上；④下次发版实操：打 tag v1.0.1 后须 `python build_variants.py --runtime ... --version 1.0.1`，notes 与 ZIP 名即自动一致
+- 状态：PASS

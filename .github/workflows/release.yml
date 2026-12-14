@@ -93,6 +93,13 @@ jobs:
           # it is only a read-only copy of the trigger payload. Write a real notes
           # file and publish it as an artifact; the maintainer reuses it when
           # attaching the locally built ZIPs to the GitHub release.
+          #
+          # The ZIP filenames below come from the git tag ($ref). The actual ZIPs
+          # are built locally by build_variants.py, whose version defaults to its
+          # own constant. Keep them in sync: for tag v1.0.1 build with
+          #   python build_variants.py --runtime ... --version 1.0.1
+          # so the attached ZIPs match these links (the tag is the single source
+          # of truth for the release version).
           $ref = $env:GITHUB_REF_NAME  # already includes the leading 'v' (tag is v*)
           $notes = @"
           ## Downloads

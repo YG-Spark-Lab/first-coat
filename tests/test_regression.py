@@ -208,6 +208,19 @@ def run_workflow_checks():
           'include-hidden-files: true' in text
           and '.github/' in text
           and '!tests/models/_generated/' in text)
+    # 第 45 轮：release notes 的资产名由 git tag（GITHUB_REF_NAME）派生，实际 ZIP
+    # 名由 build_variants.py 的版本号决定。两者只在「打 tag 时同步传 --version」
+    # 才一致，否则 notes 会链向不存在的文件名（如 tag v1.0.1 却打出 v1.0.0 的包）。
+    # 故 build_variants.py 必须支持 --version / FIRSTCOAT_VERSION 覆盖，使 tag 成为
+    # 版本单一事实源；且资产名模板须保留字面量 'v' 前缀，与 tag 派生的 notes 对齐
+    # （notes 侧由上面的 no-double-v 守卫保证不加字面 v，二者各持一个 v 才吻合）。
+    bv_path = os.path.join(ROOT, 'build_variants.py')
+    with open(bv_path, encoding='utf-8') as f:
+        bv = f.read()
+    check('build_variants.py supports --version override',
+          "'--version'" in bv and 'FIRSTCOAT_VERSION' in bv)
+    check('build_variants.py asset names keep leading v (match tag-derived notes)',
+          'FirstCoat-v%s' in bv and 'first-coat-v%s-source' in bv)
     try:
         import yaml
     except ImportError:
