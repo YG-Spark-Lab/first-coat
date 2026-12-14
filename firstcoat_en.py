@@ -51,6 +51,12 @@ INPUT_EXTS = {'.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb',
 CAD_EXTS = {'.step', '.stp', '.iges', '.igs'}
 OUTPUT_FORMATS = ['stl', '3mf', 'obj', 'ply', 'gltf', 'off', 'dae']
 
+# Upload size limits: reject oversized Content-Length up front (413, body unread)
+# and stream the body to disk in chunks instead of reading it all into memory
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024   # 2 GiB: far above common STL/3MF meshes, enough to block bogus requests
+MAX_JSON_BODY_BYTES = 16 * 1024 * 1024      # 16 MiB: request body cap for the other JSON endpoints (frontend sends <1 KB)
+UPLOAD_CHUNK = 1024 * 1024                  # 1 MiB streaming step, upload memory stays constant
+
 # Print orientation presets
 ORIENTATIONS = {
     'original':   {'label': 'As loaded',        'axis': None, 'angle': None},
@@ -3561,9 +3567,9 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _json(self, data):
+    def _json(self, data, status=200):
         b = json.dumps(data, ensure_ascii=False).encode('utf-8')
-        self.send_response(200)
+        self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(b)))
         self.end_headers()
@@ -3601,26 +3607,48 @@ class Handler(BaseHTTPRequestHandler):
 
         # ── File upload ──
         if self.path == '/api/upload':
+            # Validate the size limit up front: an oversized Content-Length gets a 413
+            # rejection without reading the body. close_connection is mandatory here —
+            # the unread body makes the socket unreusable.
+            if ln > MAX_UPLOAD_BYTES:
+                self.close_connection = True
+                self._json({"error": f"File exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MiB upload limit"}, status=413)
+                return
             # keep the filename part only, so path separators cannot escape the temp folder
             raw_name = Path(urllib.parse.unquote(self.headers.get('X-Filename', 'upload.stl'))).name or 'upload.stl'
-            data = self.rfile.read(ln)
-            if not data:
-                self._json({"error": "Empty file"})
-                return
             # Isolate same-basename uploads in a unique subdir: two files from different
             # folders sharing a name would overwrite each other under the temp root — both
             # queue entries then share one serverPath, so preview/generation/cache key
             # (which includes the path) all cross-wire. mkdtemp gives a unique dir while
             # keeping the file name (output name derives from Path(inp).stem).
             tmp_path = os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)
+            # Stream to disk in chunks: a single rfile.read(ln) would load the whole
+            # oversized file into memory (possible OOM); chunked writes keep memory
+            # bounded to one chunk regardless of the declared size.
+            total = 0
             with open(tmp_path, 'wb') as f:
-                f.write(data)
+                while total < ln:
+                    chunk = self.rfile.read(min(UPLOAD_CHUNK, ln - total))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    total += len(chunk)
+            if total == 0:
+                os.remove(tmp_path)
+                self._json({"error": "Empty file"})
+                return
             # warm the footprint cache in the background (default orientation and layer
             # height) so previews and generation hit it immediately
             threading.Thread(target=_warm_footprint, args=(tmp_path,), daemon=True).start()
-            self._json({"ok": True, "path": tmp_path, "name": raw_name, "size": ln})
+            self._json({"ok": True, "path": tmp_path, "name": raw_name, "size": total})
             return
 
+        # Other JSON endpoints: cap the request body too, so an oversized payload
+        # cannot be loaded fully into memory
+        if ln > MAX_JSON_BODY_BYTES:
+            self.close_connection = True
+            self._json({"error": "Request body too large"}, status=413)
+            return
         body = json.loads(self.rfile.read(ln) or b'{}')
 
         # ── Single-file generation ──

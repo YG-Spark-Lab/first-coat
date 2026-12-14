@@ -311,6 +311,20 @@ def run_workflow_checks():
         fc = f.read()
     check('upload temp file isolated in unique mkdtemp dir',
           "os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)" in fc)
+    # 第 56 轮：/api/upload 曾无体积上限且 rfile.read(ln) 整包入内存——恶意/异常的
+    # 超大 Content-Length 可直接打爆内存（OOM），其余 JSON 端点同一模式同样暴露。
+    # 修复三点：Content-Length 超限前置 413（不读包体、置 close_connection）、
+    # 包体分块落盘（内存恒为一个块）、JSON 端点同设上限。锚点取修复行独有串，
+    # 防回退到整包 read；双语同步由 token 守卫兜底，此处只锚中文版。
+    check('upload size limit enforced before reading body',
+          'if ln > MAX_UPLOAD_BYTES:' in fc
+          and 'MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024' in fc
+          and 'self.send_response(status)' in fc)
+    check('upload streamed to disk in chunks',
+          'while total < ln:' in fc
+          and 'self.rfile.read(min(UPLOAD_CHUNK, ln - total))' in fc)
+    check('json api body size limit enforced',
+          'if ln > MAX_JSON_BODY_BYTES:' in fc)
     try:
         import yaml
     except ImportError:

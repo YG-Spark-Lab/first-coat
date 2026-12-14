@@ -49,6 +49,11 @@ INPUT_EXTS = {'.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb',
 CAD_EXTS = {'.step', '.stp', '.iges', '.igs'}
 OUTPUT_FORMATS = ['stl', '3mf', 'obj', 'ply', 'gltf', 'off', 'dae']
 
+# 上传体积上限：Content-Length 超限前置拒绝（413，不读包体），包体分块落盘不整包入内存
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024   # 2 GiB：远大于常见 STL/3MF 网格，足以拦截异常请求
+MAX_JSON_BODY_BYTES = 16 * 1024 * 1024      # 16 MiB：其余 JSON 端点请求体上限（前端参数体不足 1 KB）
+UPLOAD_CHUNK = 1024 * 1024                  # 1 MiB 分块落盘步长，上传内存占用恒定
+
 # 打印朝向预设
 ORIENTATIONS = {
     'original':   {'label': '无旋转',       'axis': None, 'angle': None},
@@ -3463,9 +3468,9 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _json(self, data):
+    def _json(self, data, status=200):
         b = json.dumps(data, ensure_ascii=False).encode('utf-8')
-        self.send_response(200)
+        self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(b)))
         self.end_headers()
@@ -3503,23 +3508,42 @@ class Handler(BaseHTTPRequestHandler):
 
         # ── 文件上传 ──
         if self.path == '/api/upload':
+            # 体积上限前置校验：Content-Length 超限直接 413 拒绝，不读取包体。
+            # 超限响应后必须置 close_connection——包体未读，连接不可复用。
+            if ln > MAX_UPLOAD_BYTES:
+                self.close_connection = True
+                self._json({"error": f"文件超过 {MAX_UPLOAD_BYTES // (1024 * 1024)} MiB 上传上限"}, status=413)
+                return
             # 只保留文件名部分，防止路径分隔符逃逸出临时目录
             raw_name = Path(urllib.parse.unquote(self.headers.get('X-Filename', 'upload.stl'))).name or 'upload.stl'
-            data = self.rfile.read(ln)
-            if not data:
-                self._json({"error": "空文件"})
-                return
             # 唯一子目录隔离同名上传：批量队列里不同文件夹的同名文件若共用 %TEMP% 根下
             # 同名路径会互相覆盖——两条目拿到同一 serverPath，预览/生成/缓存键（含路径）
             # 全部串号。mkdtemp 目录唯一且文件名保留（输出名派生自 Path(inp).stem）。
             tmp_path = os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)
+            # 分块落盘：整包 rfile.read(ln) 会把超大文件全量入内存（可致 OOM），
+            # 分块后无论声明体积多大，内存占用恒为一个块。
+            total = 0
             with open(tmp_path, 'wb') as f:
-                f.write(data)
+                while total < ln:
+                    chunk = self.rfile.read(min(UPLOAD_CHUNK, ln - total))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    total += len(chunk)
+            if total == 0:
+                os.remove(tmp_path)
+                self._json({"error": "空文件"})
+                return
             # 后台预热底面截面缓存（默认朝向+默认层高），用户预览/生成时直接命中
             threading.Thread(target=_warm_footprint, args=(tmp_path,), daemon=True).start()
-            self._json({"ok": True, "path": tmp_path, "name": raw_name, "size": ln})
+            self._json({"ok": True, "path": tmp_path, "name": raw_name, "size": total})
             return
 
+        # 其余 JSON 端点：请求体同样设上限，防止超大 body 全量入内存
+        if ln > MAX_JSON_BODY_BYTES:
+            self.close_connection = True
+            self._json({"error": "请求体过大"}, status=413)
+            return
         body = json.loads(self.rfile.read(ln) or b'{}')
 
         # ── 单文件生成 ──
