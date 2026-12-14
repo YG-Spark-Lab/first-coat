@@ -3486,6 +3486,26 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def _origin_allowed(self):
+        # 跨站请求伪造（CSRF）兜底：恶意网页可用 Content-Type: text/plain 的 JSON
+        # POST（CORS 安全列表，浏览器不触发预检）直接驱动本服务——服务端不校验
+        # Origin 就会照常解析并执行（GHSA-66pg-h682-8cmf 同款攻击形态，2026-10）。
+        # 本工具从不返回 Access-Control-Allow-Origin，跨站页面读不到响应，但
+        # 「执行」本身已构成危害（CPU 密集几何计算占用、向任意 output_dir 写文件）。
+        # 合法请求都来自本服务自己的页面：Origin 主机与 Host 头必然一致；非浏览器
+        # 客户端（curl / http.client / 测试脚本）不带 Origin 头，直接放行。
+        origin = self.headers.get('Origin')
+        if not origin:
+            return True
+        if origin == 'null':
+            return False  # file:// 等无源页面
+        try:
+            netloc = urllib.parse.urlparse(origin).netloc
+        except (TypeError, ValueError):
+            return False
+        host = (self.headers.get('Host') or '').strip().lower()
+        return bool(netloc) and netloc.strip().lower() == host
+
     def do_GET(self):
         path = self.path.split('?')[0]
         if path == '/':
@@ -3507,6 +3527,12 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
+        # 同源校验前置：所有状态变更端点（上传/生成/预览/目录列举）一律拒绝跨站
+        # Origin，见 _origin_allowed。此处包体未读，拒绝后连接不可复用。
+        if not self._origin_allowed():
+            self.close_connection = True
+            self._json({"error": "拒绝跨站请求"}, status=403)
+            return
         try:
             ln = int(self.headers.get('Content-Length', 0))
         except (TypeError, ValueError):

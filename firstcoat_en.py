@@ -3585,6 +3585,29 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def _origin_allowed(self):
+        # CSRF backstop: a malicious webpage can drive this server with a
+        # Content-Type: text/plain JSON POST (CORS-safelisted, no preflight) -
+        # without an Origin check the server parses and executes it anyway
+        # (same attack shape as GHSA-66pg-h682-8cmf, 2026-10). This tool never
+        # returns Access-Control-Allow-Origin, so a cross-origin page cannot
+        # read the response, but execution alone is already harmful (CPU-bound
+        # geometry work, writes to an arbitrary output_dir). Legitimate requests
+        # come from this server's own page: the Origin host always matches the
+        # Host header. Non-browser clients (curl / http.client / test scripts)
+        # send no Origin header and pass through.
+        origin = self.headers.get('Origin')
+        if not origin:
+            return True
+        if origin == 'null':
+            return False  # source-less pages such as file://
+        try:
+            netloc = urllib.parse.urlparse(origin).netloc
+        except (TypeError, ValueError):
+            return False
+        host = (self.headers.get('Host') or '').strip().lower()
+        return bool(netloc) and netloc.strip().lower() == host
+
     def do_GET(self):
         path = self.path.split('?')[0]
         if path == '/':
@@ -3606,6 +3629,14 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
+        # Same-origin gate up front: every state-changing endpoint (upload / run /
+        # preview / folder listing) rejects a cross-origin Origin, see
+        # _origin_allowed. The body is unread at this point, so the connection
+        # cannot be reused after the rejection.
+        if not self._origin_allowed():
+            self.close_connection = True
+            self._json({"error": "Cross-origin request rejected"}, status=403)
+            return
         try:
             ln = int(self.headers.get('Content-Length', 0))
         except (TypeError, ValueError):

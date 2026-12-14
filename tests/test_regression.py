@@ -370,6 +370,17 @@ def run_workflow_checks():
     check('server binds loopback only (127.0.0.1, never 0.0.0.0)',
           "ThreadingHTTPServer(('127.0.0.1', PORT), Handler)" in fc
           and re.search(r"\(\s*'0\.0\.0\.0'\s*,\s*PORT\s*\)", fc) is None)
+    # 第 63 轮：do_POST 曾不校验 Origin——恶意网页可用 Content-Type: text/plain
+    # 的 JSON POST（CORS 安全列表，浏览器不预检）直接驱动本服务执行任意处理
+    # 请求（GHSA-66pg-h682-8cmf 同款攻击形态，2026-10 公开）。响应虽未设
+    # Access-Control-Allow-Origin、跨站读不到返回值，但「执行」本身已构成危害。
+    # 修复：_origin_allowed() 在 do_POST 入口拦截 Origin 与 Host 不一致的请求
+    # （含 'null' 无源页）；非浏览器客户端不带 Origin 头，不受影响。双语同步由
+    # token 守卫兜底，此处只锚中文版。正锚取方法定义与入口调用两行独有串。
+    check('do_POST gates cross-origin requests via _origin_allowed',
+          'def _origin_allowed(self):' in fc
+          and 'if not self._origin_allowed():' in fc
+          and 'netloc = urllib.parse.urlparse(origin).netloc' in fc)
     try:
         import yaml
     except ImportError:

@@ -472,3 +472,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①【本轮新增】捆绑 runtime Python 3.12.8 → 3.12.16（与 ZIP 重建待办合并，需用户确认——改变交付物）；②历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；③CI 的 python-version: '3.11' 浮动解析到 runner 最新 3.11.x（已含 3.11.18 安全修复），无需改动
 - 状态：PASS
+
+## 第 63 轮（定时增量优化）— do_POST 不校验 Origin：恶意网页可借 text/plain JSON POST（免预检）驱动本地服务执行任意处理请求
+- 方向：请求来源与输入路径归属校验（第 61 轮建议的未检查方向；开工时 git status 干净、HEAD=origin/main=73948c0）
+- 发现问题：/api/run、/api/run_batch、/api/preview_section、/api/model_info 四个 JSON 端点只校验 os.path.isfile(inp)，既不校验输入路径归属，也不校验请求来源 Origin。本工具从不返回 Access-Control-Allow-Origin，跨站页面读不到响应，但恶意网页可用 Content-Type: text/plain 的 JSON POST（CORS 安全列表，浏览器不触发预检）直接驱动服务「执行」：上传自有文件触发 CPU 密集几何计算（DoS）、向任意 output_dir 写处理产物。第 61 轮的绑定守卫只堵住了局域网暴露，浏览器侧这条跨站执行链仍未设防
+- 联网核实：GHSA-66pg-h682-8cmf（2026-10-29 公开，CVSS 8.1 高危）为同款攻击形态的在途实例——Jan 本地 API 只在 OPTIONS 预检分支校验 Origin，真实请求路径不校验，Content-Type: text/plain 的 JSON 包体照解析照执行，官方修复思路即在真实请求路径上同样校验 Origin；OWASP/PortSwigger 路径遍历口径同支持「输入只接受白名单内取值」。两条均指向本轮修复方向
+- 修复：Handler 新增 _origin_allowed() 并在 do_POST 入口前置拦截（中英双版同步，逻辑 token 一致）：无 Origin 头（curl / http.client / 测试脚本）放行；Origin 为 'null'（file:// 等无源页）拒绝；否则要求 Origin 主机与 Host 头一致（合法请求均来自本服务自己的页面，天然满足）。拒绝时置 close_connection——包体未读，连接不可复用（沿用第 56 轮原则）。tests/test_regression.py 新增 1 项守卫（96→97），正锚取方法定义与入口调用两行独有串
+- 验证：拦截能力实证——把入口调用篡改为 if False: 后恰 1 项新守卫 FAIL（双语 token 守卫同时报分叉属预期），还原后字节无损；系统 Python（3.12.2，PyYAML 6.0.4）与捆绑 runtime（3.12.8）双环境完整回归 97/97 ALL PASS；py_compile 通过；firstcoat.py / firstcoat_en.py / test_regression.py 行尾核验纯 CRLF 无裸 LF
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传——本轮改动了 firstcoat.py / firstcoat_en.py，重建时一并打入；捆绑 runtime 3.12.8→3.12.16 已并入该项；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；runtime openpyxl 残留；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②输入路径归属校验（serverPath 是否越出上传临时目录）本轮未做，仍为后续候选；③Origin 校验只加在 do_POST（全部状态变更端点），do_GET 为只读且响应跨站不可读，未加
+- 状态：PASS
