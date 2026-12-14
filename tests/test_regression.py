@@ -479,6 +479,29 @@ def run_workflow_checks():
           "'--version'" in bv and 'FIRSTCOAT_VERSION' in bv)
     check('build_variants.py asset names keep leading v (match tag-derived notes)',
           'FirstCoat-v%s' in bv and 'first-coat-v%s-source' in bv)
+    # 第 85 轮：Source artifact 与 build_variants.py 的 source-zip 定义同源。
+    # 第 44 轮守卫只锚定目录级完整性，根文件仍靠手工枚举——requirements-dev.txt
+    # 因此漏列：两个 workflow 的依赖安装步骤都是 pip install -r
+    # requirements-dev.txt，artifact 缺了它，下载者无法照跑回归测试，与注释里
+    # 「mirrors build_variants.py's source-zip definition」的声明矛盾。平台无兜底：
+    # upload-artifact 的 if-no-files-found 仅在全部路径零匹配时触发，部分缺失静默
+    # 通过（actions/upload-artifact issue #110 同口径）。守卫以 build_variants.py
+    # 的 skip_names 为事实源：ROOT 下每个未被跳过的根文件都必须列进 path 块，
+    # 今后新增根文件忘列会在此红掉。
+    m_art = re.search(r'name: Source artifact.*?path: \|(.*?)\n\s*- name:',
+                      text, re.S)
+    check('release.yml Source artifact step has a path block',
+          m_art is not None)
+    if m_art:
+        listed = {ln.strip() for ln in m_art.group(1).splitlines()}
+        m_skip = re.search(r'skip_names = \{([^}]*)\}', bv)
+        skip_names = set(re.findall(r"'([^']+)'", m_skip.group(1))) \
+            if m_skip else set()
+        missing = [f for f in sorted(os.listdir(ROOT))
+                   if os.path.isfile(os.path.join(ROOT, f))
+                   and f not in skip_names and f not in listed]
+        check('release.yml source artifact lists every root-level source file',
+              not missing, 'missing: %r' % missing)
     # 第 46 轮：Python 版本声明必须同源。requirements.txt 声明 tested floor
     # （Runtime tested with: Python 3.11+），两个 workflow 实际测试 3.11，但
     # README 双版曾写「Python 3.10+」——承诺了一个从未被测试的版本，用户按

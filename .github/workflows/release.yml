@@ -102,10 +102,17 @@ jobs:
           # CRLF policy for .bat - an LF checkout breaks them). Exclusion globs
           # below mirror build_variants.py's skip_parts/skip_names lists.
           include-hidden-files: true
+          # Round 85: requirements-dev.txt was missing from this list although
+          # both workflows install it - without it the artifact cannot run the
+          # documented regression suite, breaking the "mirrors build_variants.py
+          # source-zip definition" claim above. upload-artifact only errors when
+          # ALL paths match nothing (if-no-files-found), never on a partially
+          # missing file, so the platform cannot catch such omissions.
           path: |
             firstcoat.py
             firstcoat_en.py
             requirements.txt
+            requirements-dev.txt
             LICENSE
             README.md
             README.zh-CN.md
