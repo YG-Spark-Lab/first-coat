@@ -133,6 +133,20 @@ def run_script_checks():
     check('make_launcher(en) targets en', '%APP_DIR%firstcoat_en.py' in en)
     check('make_launcher(en) keeps probe',
           'import numpy,trimesh,shapely,manifold3d' in en)
+    # 第 49 轮：上方 CRLF 守卫查的是「本仓当前文件」，但让任意克隆者在任何
+    # core.autocrlf 下都拿到 CRLF 的，是 .gitattributes 的 eol 策略（GitHub
+    # 官方文档：text eol=crlf 用于必须 CRLF 的文件）。若该文件被删或 eol 行
+    # 被改，bat/ps1 行尾隐患会在他人机器上静默回归而本仓守卫恒绿。
+    ga_path = os.path.join(ROOT, '.gitattributes')
+    ga_b = b''
+    if os.path.isfile(ga_path):
+        with open(ga_path, 'rb') as f:
+            ga_b = f.read()
+    check('.gitattributes present', bool(ga_b))
+    check('.gitattributes forces CRLF for *.bat',
+          b'*.bat text eol=crlf' in ga_b)
+    check('.gitattributes forces CRLF for *.ps1',
+          b'*.ps1 text eol=crlf' in ga_b)
 
 
 def run_workflow_checks():
