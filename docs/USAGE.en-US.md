@@ -111,7 +111,7 @@ Below 900 px wide the columns stack vertically and the right column stops sticki
 - An unsupported extension gets rejected immediately with a red toast and never enters the queue.
 - The panel header shows the queue count, e.g. `(6 files)`.
 
-> About uploads: each file is copied into the system temp folder before processing. **Your originals are never modified or moved.** Two files with the same name will overwrite each other's temp copy, so avoid queueing same-named files with different contents in one job.
+> About uploads: each file is copied into the system temp folder before processing. **Your originals are never modified or moved.** Every file goes into its own private temp subfolder, so same-named files never interfere with each other and can safely share one queue. Single files are capped at 2 GiB: anything larger is never uploaded and shows up flagged in red in the list.
 
 ### 4.2 What each row shows
 
@@ -120,7 +120,7 @@ Left to right:
 | Element | Meaning |
 | --- | --- |
 | Checkbox | Whether the file takes part in the job. All ticked by default; `Start` only processes ticked files |
-| File name | Amber = still uploading (not ready, skipped). White = ready. Hover for the full name |
+| File name | Amber = still uploading (not ready, skipped). Red = over the 2 GiB limit (never uploaded). White = ready. Hover for the full name |
 | Settings summary | The settings **actually in effect** for this file, e.g. `0.1mm · offset 7mm · holes filled · hull`; customised files also show `· convert only` style tags |
 | File size | Auto-scaled B / KB / MB |
 | ⚙ gear | Opens the **per-file settings panel** (see [section 12](#12-per-file-custom-settings)). Blue = this file already has custom settings |

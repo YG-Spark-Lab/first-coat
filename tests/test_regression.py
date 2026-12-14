@@ -318,6 +318,22 @@ def run_workflow_checks():
         check('workflow python-version matches tested floor',
               ci_v == [floor] and rel_v == [floor],
               'ci=%r release=%r floor=%r' % (ci_v, rel_v, floor))
+    # 第 68 轮：USAGE 双版的上传说明与代码实际行为对齐。第 55 轮已把同名上传
+    # 隔离进 mkdtemp 唯一子目录（docs.python.org tempfile.mkdtemp：随机字符目录、
+    # 无竞态、调用方负责清理），第 56/57 轮又加了 2 GiB 服务端上限与前端预检
+    # （超限文件标红、不发起上传），但文档仍教用户「同名文件会互相覆盖，尽量
+    # 避免」——让用户规避一个已不存在的 bug，且未提及 2 GiB 上限与红色三态。
+    # 锚点取修正后句子独有片段 + 过时说法必须消失，双向防回退。
+    for usage, stale, fresh_note, fresh_row in (
+            ('docs/USAGE.zh-CN.md', '互相覆盖',
+             '每个文件都会放进独立的临时子目录', '红色 = 超过 2 GiB 上限'),
+            ('docs/USAGE.en-US.md', 'overwrite each other',
+             'own private temp subfolder', 'Red = over the 2 GiB limit')):
+        with open(os.path.join(ROOT, usage), encoding='utf-8') as f:
+            ug = f.read()
+        check('%s upload note matches isolated-temp behavior' % usage,
+              stale not in ug and fresh_note in ug
+              and '2 GiB' in ug and fresh_row in ug)
     # 第 59 轮：依赖安全下限防回退。第 52 轮已联网核实 CVE-2026-41066
     # （lxml XXE，CVSS 7.5，<6.1.0 受影响、6.1.0 修复），却只抬了 pillow
     # 下限、lxml>=5.0 原样保留——源码安装仍可能解析到有漏洞的 5.x。

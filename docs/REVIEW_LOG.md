@@ -523,3 +523,12 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml（含新步骤的首跑），Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 9 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位：本轮试验过「剥离字符串与注释后比对 token 流」方案，但两版内嵌 JS 含大量嵌套模板字符串（${} 内再嵌引号）与正则字面量，自研剥离器被整体带偏（745/744 个 token 全部误判为字符串占位符），不可作为守卫；要做实需引入真 JS 解析器（如 acorn，需 npm 依赖），与仓库当前零 JS 工具链现状不符，留待用户决策；③本脚本只查语法不查语义，内嵌 JS 的双语逻辑分叉仍靠第 65/66 轮式的中英各自文本锚点守卫；④本轮改动仅 .github/workflows/ci.yml 与 tests/，不进便携 ZIP
 - 状态：PASS
+## 第 68 轮（定时增量优化）— USAGE 双版上传说明教用户规避已修复的 bug：同名覆盖说法过时，且未告知 2 GiB 上限与红色三态
+- 方向：文档与代码行为一致性（第 64/67 轮连续点名的未检查方向「文档一致性」；历史 67 轮中第 11-14 轮做过 README/USAGE vs 代码核查，但只覆盖到第 14 轮时的功能面，第 55/56/57 轮上传链路修复后文档未回头同步；开工时 git status 干净、HEAD=origin/main=4a58693）
+- 发现问题：USAGE.zh-CN.md 与 USAGE.en-US.md 第 114 行仍写着「同名文件在队列里会互相覆盖临时副本，所以同一次任务里尽量避免拖入两个同名不同内容的文件」——该缺陷已在第 55 轮修复（每个上传落进 mkdtemp 唯一子目录，物理上不可能互覆盖），文档却在教用户规避一个不存在的 bug，用户白白牺牲便利性并对工具产生不信任。同一区域还漏了两项用户可见行为：①第 56/57 轮的 2 GiB 单文件上限（前端预检+服务端 413），文档只字未提，用户超限前毫无预期；②第 57 轮的文件名红色三态（「超过 2 GiB 上限，未上传」），第 123 行的状态表只列了黄/白两态
+- 联网核实：docs.python.org/3/library/tempfile.html——mkdtemp() 用随机字符目录、「There are no race conditions in the directory's creation」，调用方负责清理；与第 55 轮隔离实现、第 58 轮启动清理的语义一致，文档旧说法无任何官方依据支撑，确认纯为过时残留
+- 修复：①USAGE 双版第 114 行上传说明重写——「每个文件都会放进独立的临时子目录，同名文件互不影响」+「单个文件上限 2 GiB：超大的文件不会上传，列表里会标红提示」（en 版镜像 own private temp subfolder / capped at 2 GiB / flagged in red）；②双版第 123 行文件名状态表补红色三态（红色 = 超过 2 GiB 上限（未上传）/ Red = over the 2 GiB limit (never uploaded)）；③test_regression.py 新增 1 项守卫（105→107，循环双语各 1 次）：双向锚定——过时说法（互相覆盖 / overwrite each other）必须消失，修正后独有片段（独立临时子目录句 + 红色三态行 + 2 GiB）必须在场，防回退也防再次脱节
+- 验证：拦截能力实证——把 zh 版修正句篡为 TAMPER_ROUND68 后恰 1 项新守卫 FAIL（docs/USAGE.zh-CN.md upload note matches isolated-temp behavior），按行还原后恢复；系统 Python（3.12.2，PyYAML 6.0.4）与捆绑 runtime（3.12.8）双环境完整回归 107/107 ALL PASS；py_compile 通过；test_regression.py 行尾核验纯 CRLF 无裸 LF（578/578），两份 USAGE 文档维持 LF 与 .gitattributes 的 * text=auto 策略一致（git diff 仅 4 行文档改动 + 16 行守卫新增）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 10 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③文档一致性方向可继续深挖：第 58 轮启动清理、第 63-66 轮安全加固（Origin 校验/路径归属/XSS 转义/loadCfg 兜底）在 FAQ 与「已知限制」章节仍无对应条目，可后续补一轮 FAQ 同步；④本轮改动仅 docs/ 与 tests/，不进便携 ZIP
+- 状态：PASS
