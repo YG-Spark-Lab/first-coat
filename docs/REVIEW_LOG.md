@@ -900,13 +900,17 @@ INPUT_EXTS、OUTPUT_FORMATS、隐藏格式行 + 角标），运行时原样搬�
 版"，是否要在 README/Release notes 里补一句说明或改为更准确的名字，交用户定。
 
 **待完善**：①v1.0.1 六资产按新代码重建并替换远端资产（旧件已归档
-`dist_archive\v1.0.1-r1\`，不删除）；②PyYAML CVE-2026-142207 观察策略、内嵌 JS 语义级
+`dist_archive\v1.0.1-r1\`，不删除）——本轮末已完成，见下方补记；②PyYAML CVE-2026-142207 观察策略、内嵌 JS 语义级
 parity（acorn）、main 分支保护、STL-only 命名口径四项待用户拍板；③Dependabot PR #3 的
 CI #76 红因已定位：其把 numpy 下限提到 2.5.5，而 2.5.0–2.5.5 在 PyPI 上的
 Requires-Python 均为 >=3.12，CI 与发货口径跑在 3.11，pip 直接 "No matching distribution
 found"。要么把 CI/发布门禁与 requirements 一起升到 3.12，要么关闭/改写该 PR 的 numpy 项，
 两条路都要连带改动第 61 轮"workflow python-version == tested floor"守卫锚定的
-README 口径行。
+README 口径行。补测（本轮，PyPI 实测 requires_python）：该 PR 抬的**三项**都是 3.12 门槛——
+numpy 2.5.5、scipy 1.18.1、networkx 3.7 均 `>=3.12`；其余五项 trimesh 5.2.4(`>=3.10`)、
+shapely 2.2.0(`>=3.11`)、lxml 6.2.1(`>=3.8`)、scikit-image 0.26.0(`>=3.11`)、
+pyyaml 6.0.4(`>=3.10`) 在 3.11 上可装。若要"不升 Python 又吃到新下限"，3.11 可用的最高一档
+是 numpy 2.4.6 / scipy 1.16.2 / networkx 3.5 / scikit-image 0.25.2（`>=3.11`）。
 
 **同轮补记：资产替换与控屏复验（用户重启前后分两段完成）**
 
@@ -919,8 +923,15 @@ v1.0.0 全程未动：仍 `draft=True / 6 资产`。
 
 两条读数陷阱记下来：一是上传是逐件顺序完成的，**传输途中回读必然偏少**（本轮就出现过
 assets=4 的中途读数），不能据此判定失败；二是 `GET /releases/tags/v1.0.0` 返回 404 是 GitHub
-的设计行为——该端点不返回草稿，查 v1.0.0 必须按 id 或走 `GET /releases` 列表。本轮另有两次
-按 id 读草稿与列 runs 的瞬时 404，事后 5 次连试全部 OK，判定为出网代理抖动而非仓库状态变化。
+的设计行为——该端点不返回草稿，查 v1.0.0 必须按 id 或走 `GET /releases` 列表。
+
+404 的成因本轮做了 A/B 定位，结论修正为**出网代理成簇抖动**：坏窗口里 draft-by-id、
+public-by-id、`GET /releases` 列表与 repo 元数据四类端点同时 404（一次 12 连试仅首条通过），
+换一个新进程重试即 24/24 全 OK；同一 token 与同一 URL 在好窗口完全正常，故与仓库状态、凭据
+有效性、端点语义都无关。操作口径：读远端状态时**一个进程只读一件**，出现 404 就重开进程整批
+重读，不要在坏窗口里逐件重试得出"资产丢失/发布被删"的结论。另注：`/branches/main/protection`
+稳定返回 **403**（不是 404），那是当前凭据缺 administration 读权限的权限答复，不能读成"main
+没有分支保护"。
 
 控屏复验（决策④要求"检测全部功能是否正常"的最后一项）：把 dist 里的 full-zh 包完整解包，
 核对包内 firstcoat.py 与仓库 HEAD 同哈希（C5CA3059…）、runtime 9446 文件；由包内自带
