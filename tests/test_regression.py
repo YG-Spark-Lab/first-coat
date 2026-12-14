@@ -391,6 +391,12 @@ def run_workflow_checks():
     # runIn* 会真正运行页面代码（含 fetch 与 DOM 访问），在 CI 里必抛异常。
     check('ci.yml runs embedded JS syntax check',
           'node tests/check_embedded_js.js' in ci)
+    # 第 84 轮：release.yml 是 tag 触发、发布前最后一道闸，却缺了第 67/77 轮
+    # 只加进 ci.yml 的两道语法门禁——tag 打在 CI 被跳过/取消（ci.yml 对同 ref
+    # 的后续运行 cancel-in-progress）的提交上时，带语法错误的内嵌 JS 或 .ps1
+    # 会直通发布。两文件须同口径，守卫各自独立锚定，防单侧回退。
+    check('release.yml runs embedded JS syntax check',
+          'node tests/check_embedded_js.js' in text)
     jschk_path = os.path.join(ROOT, 'tests', 'check_embedded_js.js')
     with open(jschk_path, encoding='utf-8') as f:
         jschk = f.read()
@@ -427,6 +433,15 @@ def run_workflow_checks():
           and not re.search(r'\b(pwsh|powershell)\s+-', ps1_step)
           and 'Invoke-Expression' not in ps1_step
           and '& $f' not in ps1_step)
+    # 第 84 轮：release.yml 同口径（见上方 JS 门禁注释），复用同一块抽取器。
+    ps1_rel_step = ps1_step_block(text)
+    check('release.yml syntax-checks all PowerShell scripts',
+          'ParseFile' in ps1_rel_step and '*.ps1' in ps1_rel_step)
+    check('release.yml PowerShell check parses without executing',
+          bool(ps1_rel_step) and 'exit 1' in ps1_rel_step
+          and not re.search(r'\b(pwsh|powershell)\s+-', ps1_rel_step)
+          and 'Invoke-Expression' not in ps1_rel_step
+          and '& $f' not in ps1_rel_step)
     # 第 43 轮：REVIEW_LOG 轮次标题必须顶格。第 40/41 轮之间曾缺失换行，
     # 「## 第 41 轮」被粘进上一行行末（- 状态：PASS## 第 41 轮），Markdown 不再
     # 将其渲染为标题，grep/锚点导航断裂。
