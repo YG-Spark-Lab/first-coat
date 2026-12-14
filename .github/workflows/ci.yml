@@ -1,0 +1,37 @@
+name: CI
+
+# Continuous regression gate for everyday pushes/PRs.
+# release.yml only runs on tag pushes (v*); without this, the 64-check
+# suite in tests/test_regression.py would not execute on ordinary commits
+# to main, letting regressions land silently between releases.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Superseded runs on the same ref are cancelled instead of queueing
+# (GitHub docs: control-the-concurrency-of-workflows-and-jobs).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # Matches release.yml and the declared minimum (requirements.txt:
+          # "Runtime tested with: Python 3.11+").
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run regression tests
+        run: python tests/test_regression.py
+
+      - name: Build STL-only variants (code check)
+        run: python build_variants.py --check-only
