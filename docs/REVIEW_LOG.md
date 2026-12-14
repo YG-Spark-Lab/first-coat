@@ -804,3 +804,45 @@
 - 提交：随本轮提交推送 origin/main；推送即触发 175 项新基线 CI（Actions 页控屏目检随后单独做）
 - 待完善：①v1.0.1 交付物链路（捆绑 runtime 置换 3.12.16、openpyxl 残留清理、dist/ v1.0.0 产物归档、重建 4 ZIP+源码包+SHA256SUMS、tag v1.0.1 与新 Release 并存发布）——用户已批准，进行中；②Release 资产上传需 GitHub token（gh CLI 未登录，凭据须用户本人授权，不代填）；③main 分支 protection 属用户决策；④内嵌 JS 语义级全等守卫需真 JS 解析器；⑤PyYAML CVE-2026-142207 无修复版，监控不变
 - 状态：PASS
+
+---
+
+## 第 95 轮（2026-12-14）内嵌 runtime 3.12.8 → 3.12.16 与 v1.0.1 资产构建
+
+**目标**：执行用户批准的 v1.0.1 升级链第一步——把内置 Python 从 3.12.8 提到 3.12 系最
+新安全版本 3.12.16，并用新 runtime 构建全部五种发布资产。
+
+**来源口径变更（重要）**：python.org 自 3.12.10 之后只发源码级安全版（3.12.11–16 无
+Windows 二进制，embeddable zip 404），NuGet python 亦封顶 3.12.10。故 3.12.16 取自
+conda-forge win-64 `python-3.12.16-hb12b558_0_cpython.conda`，属社区构建而非官方发行，
+Release notes 已如实披露。
+
+**装配过程与教训**：
+
+1. 依赖 DLL 从 conda-forge 拉取平铺到 runtime 根：libzlib 1.3.2、bzip2、libffi、
+   liblzma、libsqlite、libexpat、openssl、vc14_runtime 14.52、ucrt 10.0.28000，共 65 个
+   DLL。两个坑：①包已改名（zlib→libzlib、sqlite→libsqlite、xz→liblzma），按旧名查找全
+   部 MISS；②版本不能取"最新"——python 的 depends 钉 `openssl >=3.5.9,<4.0a0`，取最新会
+   拿到 4.x 导致 _ssl 加载失败，正确做法是读 python 包 depends 后在约束内选最大版本。
+2. site-packages 从旧 runtime 整体移植（72 项 / 504.9MB），剔除：`__pycache__`、游离
+   scipy-1.18.1 wheel、顶层 tests/ 杂物、openpyxl 重复 dist-info（按代码
+   `_constants.__version__ = "3.1.5"` 保留 3.1.5，删 3.1.2 / 3.2.0b1 两份）。
+3. PSF 许可证：conda 包 info 区内只有 conda-forge recipe 的 BSD 说明（r102 差点误打包），
+   真证取 python/cpython 仓库 v3.12.16 标签 LICENSE（13,936 B）写入 runtime 根。
+4. 冒烟第一次 FAIL 为测试方问题：当天 03:34 起的旧 FirstFlood_v1.3 开发实例仍占 18790，
+   响应伪造 Host 探针的是无守卫的旧代码。杀旧实例后复测：/api/status 200、伪造 Host
+   403，守卫在真实发货包上生效。教训：冒烟前必须核对端口属主。
+
+**守卫同步**：`dist_archive/`（v1.0.0 六资产本地归档，本轮移入仓根、按口径永不入库）
+加入 .gitignore 与 build_variants.iter_source_files 排除集，消除第 90 轮
+"source zip ships only git-tracked files" 守卫误报。回归 175 项在旧运行时与新
+3.12.16 上双双全绿；导入矩阵 16 模块 0 失败；verify_zip 32/32。
+
+**构建结果**：`build_variants.py --runtime rt31216\stage --version 1.0.1` →
+4 版便携 ZIP（各 204.4MB，较 v1.0.0 增重来自完整 conda 运行时与新增中文截图）+
+first-coat-v1.0.1-source.zip（19.7MB，+6.4MB 已逐项对账为 v1.0.0 后新增截图与守卫脚
+本，全部 git 跟踪）+ SHA256SUMS.txt。
+
+**待完善**：①打 tag v1.0.1、创建并存新 Release 并上传 6 资产（不触碰 v1.0.0）；
+②CI 对 4f1d036/tag 运行的控屏目检；③upload-artifact@v7 升级评估已到期，按约定提请
+用户决定；④内嵌 JS 语义级 parity（acorn）与分支保护仍待用户拍板。

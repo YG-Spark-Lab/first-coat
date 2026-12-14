@@ -38,7 +38,7 @@ VERSION = '1.0.1'  # default: the released baseline; still pass --version / FIRS
 # Source-zip exclusion sets. Round 86: hoisted to module level and matched only
 # against directory components BELOW the repo root, so that a checkout placed
 # under an ancestor folder carrying one of these names still ships every file.
-skip_parts = {'runtime', 'dist', '__pycache__', '.git', '_generated'}
+skip_parts = {'runtime', 'dist', 'dist_archive', '__pycache__', '.git', '_generated'}
 skip_names = {'firstcoat_settings.json', 'firstcoat_en_settings.json',
               'banner_raw.png', 'favicon_b64.txt'}
 

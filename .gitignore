@@ -11,6 +11,7 @@ firstcoat_settings.json
 firstcoat_en_settings.json
 out/
 dist/
+dist_archive/
 *.log
 
 # User models — never commit
