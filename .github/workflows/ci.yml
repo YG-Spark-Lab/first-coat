@@ -36,9 +36,9 @@ jobs:
       # (github.blog/changelog/2026-09-24-node-20-is-no-longer-available-in-
       # github-actions). checkout@v4 / setup-python@v5 run on node20 and can
       # no longer start; v5 / v6 are the first majors on node24.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           # Matches release.yml and the declared minimum (requirements.txt:
           # "Runtime tested with: Python 3.11+").
