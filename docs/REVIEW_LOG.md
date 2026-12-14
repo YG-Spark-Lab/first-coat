@@ -846,3 +846,64 @@ first-coat-v1.0.1-source.zip（19.7MB，+6.4MB 已逐项对账为 v1.0.0 后新�
 **待完善**：①打 tag v1.0.1、创建并存新 Release 并上传 6 资产（不触碰 v1.0.0）；
 ②CI 对 4f1d036/tag 运行的控屏目检；③upload-artifact@v7 升级评估已到期，按约定提请
 用户决定；④内嵌 JS 语义级 parity（acorn）与分支保护仍待用户拍板。
+
+
+## 第 96 轮（2026-12-15）本地服务失败提示可行动化 + upload-artifact v6→v7
+
+**目标**：落地用户五项决策中的三项——②所有同类失败提示都要可行动、④upload-artifact
+升到 v7 并复验、③对 b739993/tag v1.0.1 的 CI 运行补做控屏目检。
+
+**③ 控屏目检（ADH 真实截图，非 API 读数）**：Actions 列表 → Release #10（tag v1.0.1、
+commit b739993）Success 1m47s；进入 verify-and-package 逐步核对 16 步全绿（Set up job /
+checkout@v5 8s / setup-python@v6 7s / Install dependencies 40s / Run regression tests 2s /
+Build STL-only variants 1s / Syntax-check embedded JS 3s / zh-en structural parity 8s /
+Syntax-check PowerShell 1s / Static-analyze PowerShell 26s / Source artifact 4s /
+Create release notes 1s / Upload release notes 1s / 两个 Post Run / Complete job）；
+Artifacts 两项带 sha256：first-coat-release-notes 587 B、first-coat-source 18.8 MB。
+CI #79（main、b739993）Success 1m34s，regression 作业 14 步同样全绿。结论：v1.0.1
+发货链路在 GitHub 端真实通过，无需返工。
+
+**② 失败提示可行动化**：用户截图里只有一句 `上传错误: Failed to fetch`，读者无法判断
+"网断了"还是"本地服务窗口被关了"（实测根因是后者：页面所属实例在端口 18790 测试轮换中
+被终止）。新增 `netHint(e)` 助手，仅在 `TypeError` 或消息含 fetch/network 时追加一句
+"服务窗口可能已关闭——重新双击 run.bat 后刷新本页"，接入全部 6 个会失联的调用点：文件
+上传、设置加载、目录读取、目录创建、截面预览、任务提交。中英两版逐字镜像，预览位因
+文案空间有限改用短句式但仍同源判定。
+
+**守卫联动（本轮教训）**：第 66 轮两条 loadCfg 守卫锚定的是 toast 原文，改文案即变红——
+本仓库的文案改动从来不是"纯文本改动"。据此重锚 2 条、新增 1 条镜像守卫（要求中英各
+恰好 1 个 `function netHint(e){` 与 7 处 `netHint(e)` 调用），回归 175 → 177 项。
+
+**④ action 升级**：release.yml 两处 `actions/upload-artifact@v6` → `@v7`（v7 无破坏性
+上传变更，见 actions/upload-artifact issue #776；两步 inputs 未改）。同文件新增
+`workflow_dispatch` 触发器，使日后 action 升级可在真实 windows 门禁上演练而不必切发布
+标签（手动触发时 GITHUB_REF_NAME 为空，只影响草稿文件名）。新增守卫钉死"恰好两处 v7"
+并禁止回退 v6，与第 38/50 轮的 Node20 版本守卫同轴。
+
+**验证**：py_compile 干净；内嵌 JS 编译通过（zh 78502 / en 85856 字符）；结构 parity
+fns 94/94、listeners 5/5、urls 13/13、ids 80/80、sels 6/6；回归 177/177 在新 runtime
+3.12.16 与旧 runtime 3.12.8 上双双全绿（均 `-W error::SyntaxWarning`）。提交 bb5f0e6 推送
+后：CI push 运行 49267951031 = success（regression 全步绿）；两次 workflow_dispatch 演练
+49268117089 与 49268124641 均 success，其中 "Source artifact" 与 "Upload release notes"
+两步即 upload-artifact v7 的真实执行证据——v7 在 windows 门禁上工作正常。演练重复触发了
+两次（本人一次命令内多调一次 dispatch，属操作冗余非缺陷），事后尝试取消已收到 409
+"Cannot cancel a workflow run that is completed"，两次都已自然完成。Release 481433594 的
+六个资产 updated_at 仍为 10:09–10:21Z，说明手动演练未触碰发布资产（只上传 workflow
+artifact），v1.0.0 依旧 draft=True / 6 资产。
+
+**STL-only 反而更大的解释（本轮量化，非猜测）**：逐项列出两个 ZIP 的条目后——条目数
+9456 对 9456 完全相同，压缩负载合计仅差 199 字节；而包体积差 75,847 字节 =
+("...STL-only-zh-CN" 比 "...full-zh-CN" 长 4 字符) × 9456 条 × 2 处文件名字段（本地头 +
+中央目录）= 75,648 + 199。即 build_variants 的 STL-only 是**代码/界面裁剪版**（收窄
+INPUT_EXTS、OUTPUT_FORMATS、隐藏格式行 + 角标），运行时原样搬运，故体积不可能下降，多出的
+76KB 纯粹是目录名变长的记账。结论：非缺陷，但"STL-only"这个名字容易被读成"体积更小的精简
+版"，是否要在 README/Release notes 里补一句说明或改为更准确的名字，交用户定。
+
+**待完善**：①v1.0.1 六资产按新代码重建并替换远端资产（旧件已归档
+`dist_archive\v1.0.1-r1\`，不删除）；②PyYAML CVE-2026-142207 观察策略、内嵌 JS 语义级
+parity（acorn）、main 分支保护、STL-only 命名口径四项待用户拍板；③Dependabot PR #3 的
+CI #76 红因已定位：其把 numpy 下限提到 2.5.5，而 2.5.0–2.5.5 在 PyPI 上的
+Requires-Python 均为 >=3.12，CI 与发货口径跑在 3.11，pip 直接 "No matching distribution
+found"。要么把 CI/发布门禁与 requirements 一起升到 3.12，要么关闭/改写该 PR 的 numpy 项，
+两条路都要连带改动第 61 轮"workflow python-version == tested floor"守卫锚定的
+README 口径行。
