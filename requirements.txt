@@ -1,15 +1,15 @@
 # Core geometry stack (versions verified against the bundled runtime)
-numpy>=2.0
-trimesh>=5.2
-shapely>=2.0
+numpy>=2.5.5
+trimesh>=5.2.4
+shapely>=2.2.0
 mapbox-earcut
-scipy>=1.13
+scipy>=1.18.1
 manifold3d>=4.0
-networkx>=3.3
+networkx>=3.7
 # XML parsing (trimesh transitive). Floor pinned to the 2026-04 security
 # release: CVE-2026-41066 (XXE via iterparse/ETCompatXMLParser, CVSS 7.5)
 # affects <6.1.0 and is fixed in 6.1.0.
-lxml>=6.1.0
+lxml>=6.2.1
 # Extra format support (all open, non-proprietary, bundlable):
 # DAE needs pycollada; BINVOX needs charset-normalizer;
 # STEP/IGES need cadquery-ocp (novtk variant, no VTK dependency) + cadquery 2.5.1
@@ -21,7 +21,7 @@ cadquery==2.5.1
 openpyxl
 # binvox non-manifold fallback: marching-cubes rebuild (keeps manifold watertight
 # when voxel diagonal contact breaks the block mesh)
-scikit-image>=0.24
+scikit-image>=0.26.0
 # Image decoding via imageio (trimesh) / scikit-image. Floor pinned to the
 # 2026-10 security release: ~30 CVEs incl. CVE-2026-112900 (EPS->Ghostscript
 # RCE) and CVE-2026-96639 (multi-frame OOB write, CVSS 9.8) fixed in 13.0.0.

@@ -7,4 +7,4 @@
 # CVE-2026-142207 (DoS in SafeConstructor.construct_yaml_int) affects all
 # releases through 6.0.4 and no patched release exists yet (verified on PyPI);
 # accepted risk — we only parse this repo's own trusted workflow files.
-pyyaml>=6.0
+pyyaml>=6.0.4
