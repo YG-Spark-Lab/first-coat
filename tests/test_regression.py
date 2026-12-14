@@ -121,8 +121,14 @@ def run_script_checks():
     check('run.bat import probe', probe in raw)
     check('run_en.bat import probe', probe in raw_en)
     check('run_en.bat targets en', b'%APP_DIR%firstcoat_en.py' in raw_en)
-    zh = build_variants.make_launcher('firstcoat.py')
-    check('make_launcher(zh) == run.bat', zh == raw.decode('utf-8'))
+    # 第 48 轮：原守卫 make_launcher(zh)==run.bat 是同义反复（test smell:
+    # tautological test）——make_launcher 对 zh 目标执行的是「用原串替换原串」
+    # (str.replace(x, x) 恒等)，无论 run.bat 内容如何都恒 PASS，从未有拦截能力。
+    # 改为守卫其真正依赖的前提：run.bat 必须含锚点 '%APP_DIR%firstcoat.py'，
+    # 否则下方 en 派生的 replace 将无锚可咬、静默打出指向 firstcoat.py 的启动器
+    # （en 包里只有 firstcoat_en.py，启动器即失效）。派生正确性仍由 en 侧守卫覆盖。
+    check('run.bat contains launcher anchor',
+          b'%APP_DIR%firstcoat.py' in raw)
     en = build_variants.make_launcher('firstcoat_en.py')
     check('make_launcher(en) targets en', '%APP_DIR%firstcoat_en.py' in en)
     check('make_launcher(en) keeps probe',

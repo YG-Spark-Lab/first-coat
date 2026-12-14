@@ -319,3 +319,14 @@
  - 提交：见本轮 git log（已推送 origin/main）
  - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②新发现：README 双版下载表链接硬编码 v1.0.0 资产名（releases/latest/download/FirstCoat-v1.0.0-...），发 v1.0.1 时须同步改 4 处链接，否则 latest 下载 404——与 tag 策略联动，属改变交付物，待用户确认；③本轮仅改 workflow 模板与守卫，不影响 ZIP 内容物
  - 状态：PASS
+
+
+## 第 48 轮（定时增量优化）— 回归守卫「make_launcher(zh)==run.bat」是同义反复，恒 PASS 无拦截能力
+ - 方向：回归守卫套件自身的健康度（历史 47 轮未覆盖；第 44 轮修的是「守卫恒 FAIL」的自失败方向，本轮是其镜像——「恒 PASS」的死守卫，两者都是守卫套件信噪比问题）；开工时 git status 干净、HEAD=origin/main=ec09f86
+ - 发现问题：tests/test_regression.py:124-125 的 check('make_launcher(zh) == run.bat', ...) 是同义反复——make_launcher 对 zh 目标执行 text.replace('%APP_DIR%firstcoat.py', '%APP_DIR%firstcoat.py')，即 str.replace(x, x) 恒等，无论 run.bat 内容如何都恒 PASS，从未有拦截能力。它制造的虚假安全感恰好覆盖第 32/35 轮关心的启动器派生链：make_launcher 真正依赖 run.bat 含锚点 '%APP_DIR%firstcoat.py'，若锚点丢失，en 变体的 replace 将无锚可咬、静默打出仍指向 firstcoat.py 的启动器（en 包内只有 firstcoat_en.py，启动器即失效）
+ - 联网核实：testsmells.org 与 Test Smell Catalog 2.0（test-smell-catalog.readthedocs.io）均将 tautological test 列为公认测试坏味道（无论被测代码如何都通过）；jakubsobolewski.com（2026-06）「11 Test Smells That Make Your Tests Lie to You」同样收录。处置原则：死守卫应替换为守卫其本意要守的前提，而非仅删除
+ - 修复：将该守卫替换为 check('run.bat contains launcher anchor', b'%APP_DIR%firstcoat.py' in raw)——守卫派生链真实前提（锚点存在）；派生正确性仍由既有 en 侧守卫（make_launcher(en) targets en / keeps probe）覆盖，81 项守卫数量不变（1 换 1）
+ - 验证：旧守卫同义反复实证（make_launcher('firstcoat.py') 与 run.bat 原文恒等 True）；系统 Python（Accio pre-install 3.12.2，含 PyYAML）完整回归 81/81 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8，含 PyYAML 6.0.4）完整回归 81/81 ALL PASS；新锚点守卫当前 PASS 且锚点确在 run.bat 中存在
+ - 提交：见本轮 git log（已推送 origin/main）
+ - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②新发现：.gitattributes 的 *.bat/*.ps1 CRLF 策略（第 27/30/32 轮立下）无永久守卫，该文件若被删/改，bat 行尾隐患会静默回归——下轮候选；③本轮仅改测试文件，不影响 ZIP 内容物与 release 产物
+ - 状态：PASS
