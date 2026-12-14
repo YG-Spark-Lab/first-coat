@@ -23,7 +23,11 @@ if %errorlevel% equ 0 (
             goto :step2
         )
     )
-    echo        INFO - system Python found but dependencies missing
+    :: NOTE: where python also matches the Microsoft Store app-execution alias,
+    :: a WindowsApps python.exe stub that prints nothing to stdout. A hit here
+    :: may be a real Python without dependencies, or nothing but the stub.
+    :: Keep this echo paren-free: round parens inside a cmd block break parsing.
+    echo        INFO - no usable system Python: dependencies missing, or Microsoft Store alias only
     echo        Will use bundled runtime at launch
 ) else (
     echo        INFO - no system Python found

@@ -227,6 +227,14 @@ def run_script_checks():
           ib.count(b'if errorlevel 1 (') == 1)
     check('install.bat nested fallback not parse-time %errorlevel%',
           ib.count(b'if %errorlevel% neq 0 (') == 1)
+    # 第 78 轮：where python 命中不等于真有系统 Python——Microsoft Store 应用
+    # 执行别名（WindowsApps\python.exe 0KB stub）同样让 where 成功，但探测无
+    # stdout 输出，落入同一分支。旧文案 "system Python found but dependencies
+    # missing" 在纯别名场景下误导用户（实际根本没有系统 Python）。
+    # 锚点：准确文案在场 + 旧误导文案离场。
+    check('install.bat Store-alias branch message accurate',
+          b'no usable system Python' in ib
+          and b'system Python found but dependencies missing' not in ib)
 
 
 def run_workflow_checks():

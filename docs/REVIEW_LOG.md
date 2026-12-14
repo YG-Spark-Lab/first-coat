@@ -619,3 +619,14 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml——新步骤将在该次运行中首次实战
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传+tag 用户已明确留到下次再做且旧版本资产只增不删；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；gho_ token 吊销；CI 目检因 gh 未登录仍待——本轮推送后 Actions 可一并目检新步骤首跑；160/161 层索引越界待用户指明出处）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③install.bat 的 Store 别名误导文案（第 75 轮待完善②）仍待择轮修；④本步骤用 pwsh 内置 Parser，未引入 PSScriptAnalyzer——后者能查风格与潜在 bug 但需装模块且规则集有争议，留待用户决策；⑤本轮改动进 .github/workflows/ci.yml 与 tests/，随下次源码包重建自然带上，不进四个便携 ZIP
 - 状态：PASS
+
+## 第 78 轮（定时增量优化）— install.bat 的 Store 别名分支文案误导：where 命中 ≠ 有真 Python
+- 方向：安装脚本文案准确性（第 75 轮待完善②明确点名「可择轮修」的遗留项；开工时 git status 干净、HEAD=origin/main=76689ef）
+- 发现问题：install.bat 第 26 行在「where python 命中但 import 探测无输出」时打印 "system Python found but dependencies missing"。该分支有两种成因：①真有系统 Python 但缺依赖；②根本没有系统 Python——where 命中的是 Microsoft Store 应用执行别名（WindowsApps\python.exe 0KB stub，探测只向 stderr 打印 "Python was not found"，stdout 无输出）。旧文案在成因②下断言「found」，与事实相反，会误导用户去排查依赖而非明白本机无 Python。分支走向本身正确（继续用捆绑 runtime），纯文案问题
+- 联网核实：StackOverflow 65348890 / bpo-41327 / 多源 2025-2026 口径一致——Store 别名使 where python 成功但非真 Python，推荐以真实命令探测（本项目 run.bat 第 27 轮起已用 import 探测，install.bat 同口径，探测逻辑无需改）；修复仅需让文案同时覆盖两种成因
+- 修复：①文案改为 "no usable system Python: dependencies missing, or Microsoft Store alias only"，一种表述覆盖两种成因，不再断言 found；②块内加 4 行 :: 注释记录根因，防后人不明就里改回；③test_regression.py 新增 1 项守卫（139→140）：准确文案在场 + 旧误导文案离场
+- 过程中的真实坑（已当场修正）：初版注释与文案含圆括号——cmd 括号块内 echo 行含圆括号会被当块语法解析（实测：结尾右括号被吞或报 unexpected at this time），:: 注释行内的圆括号同样破坏块解析（实测报错）。终版文案与注释全部无圆括号，并留注释警示后人
+- 验证：真实块抽取实证——把 install.bat 第 17-35 行原样抽成 harness、仅把探测包名换成不存在的包模拟别名场景（where 命中、探测无 stdout），块解析正常、新文案完整输出、正常落到 :step2；篡改实证——把新文案换回旧文案恰 1 项新守卫 FAIL，换回后恢复（未用 git checkout，沿用第 64/72 轮教训）；系统 Python（3.12.2，PyYAML 6.0.4）与 FirstFlood_v1.3 捆绑 runtime（3.12.8）双环境完整回归 140/140 ALL PASS；py_compile 通过；install.bat 维持纯 CRLF（69/69）无 BOM 纯 ASCII，test_regression.py 纯 CRLF（760/760）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传+tag 用户已明确留到下次再做且旧版本资产只增不删，本轮 install.bat 文案修复会随重建自然带上；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③本步骤用 pwsh 内置 Parser，未引入 PSScriptAnalyzer——后者能查风格与潜在 bug 但需装模块且规则集有争议，留待用户决策；④本轮改动进 install.bat 与 tests/，install.bat 属便携 ZIP 内容但随下次重建自然带上，本轮不单独重建
+- 状态：PASS
