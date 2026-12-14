@@ -70,6 +70,21 @@ jobs:
       - name: Syntax-check embedded JS (both variants)
         run: node tests/check_embedded_js.js
 
+      # Round 88: the zh/en embedded JS is hand-mirrored, and the Python bilingual
+      # token guard cannot see inside the HTML_PAGE raw string (round-65 finding),
+      # so JS logic drift between the variants shipped silently. Round 67's
+      # token-stream-diff plan failed because hand-rolled string/comment
+      # strippers are fooled by nested template literals and regex literals (a
+      # known tokenizer trap; ragel-js issue #262 reports the same). This gate
+      # instead extracts a structural skeleton with line-anchored patterns -
+      # ordered function definitions, fetch() URLs, getElementById ids,
+      # querySelector selectors, addEventListener receivers/events - and
+      # requires strict zh/en parity. Extraction counts below the floor fail
+      # loudly (EXTRACTION-FAILED) instead of silently no-oping. Pure text
+      # analysis: nothing is compiled or executed.
+      - name: Check embedded JS zh/en structural parity
+        run: node tests/check_js_parity.js
+
       # Round 77: install.ps1 / uninstall.ps1 / scripts/*.ps1 had no syntax gate -
       # a parse error would only surface when a user double-clicks the script.
       # Parser::ParseFile tokenizes and parses without executing (Microsoft docs:

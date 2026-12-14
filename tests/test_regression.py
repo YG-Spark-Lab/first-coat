@@ -485,6 +485,47 @@ def run_workflow_checks():
           and '& $f' not in pssa_ci)
     check('release.yml mirrors the PSScriptAnalyzer step verbatim',
           bool(pssa_rel) and pssa_rel == pssa_ci)
+    # 第 88 轮：内嵌 JS 中英双语「逻辑结构」同步守卫（第 86 轮决策⑥方案 B，零依赖）。
+    # 双语内嵌 JS 靠人工镜像，Python token 守卫看不到 HTML_PAGE 字符串内部（第 65 轮
+    # 发现），函数级漂移历来无闸。tests/check_js_parity.js 以行锚定模式抽结构骨架逐
+    # 维度比对中英。两个 workflow 都必须跑它（tag 可绕过 CI，沿用第 84 轮口径），步体
+    # 逐字 parity 防单侧回退（第 84/85/87 轮同型教训）。守卫脚本本体锚定「纯文本抽取、
+    # 绝不执行」，并要求防哑化下界在场：将来重构把抽取模式漂移掉时守卫响着死掉，
+    # 而不是静默退化成摆设（第 58 轮死守卫教训）。
+    check('ci.yml runs embedded JS zh/en parity check',
+          'node tests/check_js_parity.js' in ci)
+    check('release.yml runs embedded JS zh/en parity check',
+          'node tests/check_js_parity.js' in text)
+    def jsp_step_block(yaml_text):
+        lines = yaml_text.splitlines()
+        for i, l in enumerate(lines):
+            if 'Check embedded JS zh/en structural parity' in l:
+                blk = [l]
+                for l2 in lines[i + 1: i + 20]:
+                    s2 = l2.strip()
+                    # 只取步体自身（name/run 行）：空行与注释属于各文件本地语境，
+                    # 不参与逐字比对（ci 与 release 的邻接注释文案本就不同文）
+                    if s2.startswith('- name:') or not s2 or s2.startswith('#'):
+                        break
+                    blk.append(l2)
+                return '\n'.join(blk)
+        return ''
+    jsp_ci = jsp_step_block(ci)
+    jsp_rel = jsp_step_block(text)
+    check('release.yml mirrors the JS parity step verbatim',
+          bool(jsp_ci) and jsp_rel == jsp_ci)
+    jsp_path = os.path.join(ROOT, 'tests', 'check_js_parity.js')
+    with open(jsp_path, encoding='utf-8') as f:
+        jsp = f.read()
+    check('check_js_parity.js extracts structure without executing',
+          'firstcoat.py' in jsp and 'firstcoat_en.py' in jsp
+          and 'getElementById' in jsp and 'querySelector' in jsp
+          and 'addEventListener' in jsp
+          and 'EXTRACTION-FAILED' in jsp
+          and "require('vm')" not in jsp
+          and 'runInThisContext' not in jsp
+          and 'runInNewContext' not in jsp
+          and 'eval(' not in jsp)
     # 第 43 轮：REVIEW_LOG 轮次标题必须顶格。第 40/41 轮之间曾缺失换行，
     # 「## 第 41 轮」被粘进上一行行末（- 状态：PASS## 第 41 轮），Markdown 不再
     # 将其渲染为标题，grep/锚点导航断裂。
