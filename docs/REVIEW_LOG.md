@@ -572,3 +572,12 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 14 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；gho_ token 吊销；CI 目检因 gh 未登录仍待——本轮已复核 origin/main=25909af 与 HEAD 一致；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②requirements-dev.txt 的 PyYAML CVE-2026-142207 经本轮联网复核仍无补丁版（Tenable/Rapid7/Debian/Snyk/GHSA 口径一致：through 6.0.4），文件内注释仍然成立，无需改动；③内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；④build_variants.py:151 进度打印硬编码「copying runtime (539MB)」与第 71 轮实测 540.9MB 不符，属建造日志文案、不改变构建产物，可下轮顺手修；⑤本轮改动仅 README 双版与 tests/，不进便携 ZIP
 - 状态：PASS
+## 第 73 轮（定时增量优化）— build_variants.py 进度打印硬编码「539MB」，runtime 体积两轮内再漂移至 567.2MB
+- 方向：构建脚本与实测数据一致性（第 72 轮待完善④明确点名为下轮候选；开工时 git status 干净、HEAD=origin/main=0d08a14）
+- 发现问题：build_variants.py:151 的 runtime 拷贝进度打印硬编码「copying runtime (539MB)...」。该数字第 71 轮实测为 540.9MB（DESIGN §4.1 已同步为「约 541MB」并注明「随依赖增删浮动」），本轮实测当前 runtime 已达 567.2MB——硬编码数字两轮之内漂移两次。属建造日志文案，不改变构建产物，但每次构建都会向操作者展示一个失真的体积预期
+- 联网核实：无需联网——仓库内自洽性修复（DESIGN §4.1 的 541MB 与本轮实测 567.2MB 直接佐证体积漂移；第 29/62 轮记录的依赖增删与 runtime 升级计划是漂移根因）
+- 修复：①build_variants.py:151 改为拷贝前实测 runtime 目录体积（rglob 累加文件大小）再打印，日志永远反映真实体积，不再随依赖增删过时；②test_regression.py 新增 2 项守卫（116→118）：打印语句在场 + 括号内无硬编码 MB 数字（\d+MB 匹配 539MB 但不误伤 %.0fMB 占位符——0 后跟 f 而非 M）
+- 验证：拦截能力实证——把占位符篡回「(539MB)」后恰 1 项新守卫 FAIL（build_variants runtime size not hardcoded），按行还原后恢复（未用 git checkout 还原，避免重蹈第 72 轮把未提交修复一并还原的覆辙）；系统 Python（3.12.2，PyYAML 6.0.4）与 FirstFlood_v1.3 捆绑 runtime（3.12.8）双环境完整回归 118/118 ALL PASS；py_compile 通过；动态打印对真实 runtime 目录输出「copying runtime (567MB)...」与实测吻合；build_variants.py 维持纯 LF、test_regression.py 维持纯 CRLF（640/640）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 15 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②runtime 体积本轮实测 567.2MB，较第 71 轮的 540.9MB 增 26.3MB——runtime 升级（3.12.8→3.12.16）与 openpyxl 残留清理落地时体积还会变，DESIGN §4.1 的「约 541MB」届时需再同步；③内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；④本轮改动仅 build_variants.py 与 tests/，不进便携 ZIP
+- 状态：PASS

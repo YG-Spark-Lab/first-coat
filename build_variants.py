@@ -148,7 +148,10 @@ def build_edition(name, code_file, zh, runtime_src):
         f.write(make_launcher(tgt))
 
     if runtime_src:
-        print('  copying runtime (539MB)...')
+        # The runtime size floats with dependency changes, so a hardcoded
+        # number goes stale within rounds — measure the actual size instead.
+        runtime_mb = sum(f.stat().st_size for f in runtime_src.rglob('*') if f.is_file()) / 1e6
+        print('  copying runtime (%.0fMB)...' % runtime_mb)
         shutil.copytree(runtime_src, stage / 'runtime')
 
     zip_path = DIST / (name + '.zip')

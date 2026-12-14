@@ -159,6 +159,18 @@ def run_script_checks():
     check('upload_assets.ps1 uploads SHA256SUMS.txt by default',
           b"SHA256SUMS.txt" in up_b
           and b"Join-Path $Dist 'SHA256SUMS.txt'" in up_b)
+    # 第 73 轮：build_variants.py 的 runtime 拷贝进度打印曾硬编码「(539MB)」，
+    # 而 runtime 体积随依赖增删浮动（第 71 轮实测 540.9MB、本轮实测 567.2MB），
+    # 硬编码数字两轮之内即失真。已改为拷贝前实测目录体积；此守卫锚定「打印在、
+    # 且括号内无硬编码 MB 数字」，防回退到写死数字（\d+MB 匹配 539MB 但不误伤
+    # %.0fMB 占位符——0 后跟 f 而非 M）。
+    bv_path = os.path.join(ROOT, 'build_variants.py')
+    with open(bv_path, 'rb') as f:
+        bv_b = f.read()
+    m = re.search(rb"copying runtime \(([^)]*)\)", bv_b)
+    check('build_variants runtime size print present', bool(m))
+    check('build_variants runtime size not hardcoded',
+          bool(m) and not re.search(rb'\d+MB', m.group(1)))
 
 
 def run_workflow_checks():
