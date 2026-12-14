@@ -216,3 +216,12 @@
 - 提交：d3f30e3 已推送 origin/main；该 push 即 CI 的首次真实触发，本机 gh 未登录无法读 Actions 状态，首次运行结果需用户在 Actions 标签页目检一次
 - 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认；重建时 upload 需先设 $env:GITHUB_TOKEN 与 $env:GITHUB_RELEASE_ID）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④gho_ token 吊销（用户操作）；⑤CI 首跑结果目检（Actions 标签页）
 - 状态：PASS
+## 第 37 轮（定时增量优化）— 两个 workflow 的 GITHUB_TOKEN 缺省权限过宽，补最小权限声明
+- 方向：workflow 令牌最小权限（历史 36 轮未覆盖；第 18/31/36 轮查了 YAML 语法、notes 语义、CI 触发缺口，均未核对 permissions 块）；开工时 git status 干净、HEAD=origin/main=847df42
+- 问题：ci.yml 与 release.yml 均无顶层 permissions: 声明——GITHUB_TOKEN 继承仓库级默认权限（通常含 contents:write/pull-requests:write 等一整套写权限）。ci.yml 只读仓库跑测试，release.yml 只读+传 artifact，均不需要仓库写权限。供应链攻击（如依赖被劫持在 CI 里偷跑代码）可借过宽令牌直接推代码/改发版，属 GitHub 官方安全文档点名的高影响面配置
+- 联网核实：docs.github.com/en/actions/reference/security/secure-use（官方安全指南，主张最小权限）；GitGuardian GitHub Actions 安全速查表（2025-04，最小权限+固定 action 版本+禁明文秘密）；行业统计称约 80% 的 workflow 使用不安全默认权限。权限名核对官方文档：actions/checkout 与 actions/setup-python（未启用 cache）只需 contents:read，actions/upload-artifact 需 actions:write
+- 修复：①ci.yml 加 permissions: contents: read；②release.yml 加 permissions: contents: read + actions: write（upload-artifact 所需）；③run_workflow_checks() 新增 2 项文本守卫（两文件各自声明对应权限，防回退），64→66 项
+- 验证：捆绑 runtime（3.12.8）完整回归 66/66 ALL PASS（64 原有 + 2 新增）；PyYAML 解析两文件结构正确
+- 提交：25e2430 已推送 origin/main
+- 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认；重建时 upload 需先设 $env:GITHUB_TOKEN 与 $env:GITHUB_RELEASE_ID）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④gho_ token 吊销（用户操作，仍有效）；⑤CI 首跑结果目检（本机 gh 未登录，Actions 标签页待用户目检）
+- 状态：PASS
