@@ -191,7 +191,7 @@
 - 提 [Issue](/.github/ISSUE_TEMPLATE/) 报告问题（请附模型文件与日志）
 - 提 Pull Request（先跑 `tests/` 里的回归测试）
 
-开发环境：Python 3.10+，`pip install -r requirements.txt`，然后 `python firstcoat.py`。
+开发环境：Python 3.11+，`pip install -r requirements.txt`，然后 `python firstcoat.py`。
 
 ## 致谢
 

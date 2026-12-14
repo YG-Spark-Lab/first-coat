@@ -204,7 +204,7 @@ I'm a relatively new developer, so the code has room to grow. You're welcome to:
 - Open an [Issue](/.github/ISSUE_TEMPLATE/) (please attach the model file and the log)
 - Submit a Pull Request (run the `tests/` regression suite first)
 
-Dev setup: Python 3.10+, `pip install -r requirements.txt`, then `python firstcoat.py`.
+Dev setup: Python 3.11+, `pip install -r requirements.txt`, then `python firstcoat.py`.
 
 ## Acknowledgments
 

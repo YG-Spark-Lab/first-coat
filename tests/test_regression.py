@@ -221,6 +221,28 @@ def run_workflow_checks():
           "'--version'" in bv and 'FIRSTCOAT_VERSION' in bv)
     check('build_variants.py asset names keep leading v (match tag-derived notes)',
           'FirstCoat-v%s' in bv and 'first-coat-v%s-source' in bv)
+    # 第 46 轮：Python 版本声明必须同源。requirements.txt 声明 tested floor
+    # （Runtime tested with: Python 3.11+），两个 workflow 实际测试 3.11，但
+    # README 双版曾写「Python 3.10+」——承诺了一个从未被测试的版本，用户按
+    # README 装在 3.10 上会走进未测试路径。以 requirements.txt 为单一事实源，
+    # README 与 workflow 的 python-version 均须与它一致。
+    req_path = os.path.join(ROOT, 'requirements.txt')
+    with open(req_path, encoding='utf-8') as f:
+        req = f.read()
+    mfloor = re.search(r'Python (\d+\.\d+)\+', req)
+    check('requirements.txt declares tested Python floor', mfloor is not None)
+    if mfloor:
+        floor = mfloor.group(1)
+        for readme in ('README.md', 'README.zh-CN.md'):
+            with open(os.path.join(ROOT, readme), encoding='utf-8') as f:
+                found = re.findall(r'Python (\d+\.\d+)\+', f.read())
+            check('%s Python floor matches requirements.txt' % readme,
+                  found == [floor], '%r vs %r' % (found, floor))
+        ci_v = re.findall(r"python-version: '([\d.]+)'", ci)
+        rel_v = re.findall(r"python-version: '([\d.]+)'", text)
+        check('workflow python-version matches tested floor',
+              ci_v == [floor] and rel_v == [floor],
+              'ci=%r release=%r floor=%r' % (ci_v, rel_v, floor))
     try:
         import yaml
     except ImportError:
