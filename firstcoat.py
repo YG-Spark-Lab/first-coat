@@ -3509,7 +3509,10 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 self._json({"error": "空文件"})
                 return
-            tmp_path = os.path.join(tempfile.gettempdir(), raw_name)
+            # 唯一子目录隔离同名上传：批量队列里不同文件夹的同名文件若共用 %TEMP% 根下
+            # 同名路径会互相覆盖——两条目拿到同一 serverPath，预览/生成/缓存键（含路径）
+            # 全部串号。mkdtemp 目录唯一且文件名保留（输出名派生自 Path(inp).stem）。
+            tmp_path = os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)
             with open(tmp_path, 'wb') as f:
                 f.write(data)
             # 后台预热底面截面缓存（默认朝向+默认层高），用户预览/生成时直接命中

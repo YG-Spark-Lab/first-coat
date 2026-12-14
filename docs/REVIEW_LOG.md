@@ -394,3 +394,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件）；本轮改动进了 scripts/ 与 tests/，下次 ZIP 重建不涉及（两文件均不在便携包内，但在 source artifact 快照内会自然带上）
 - 状态：PASS
+
+## 第 55 轮（定时增量优化）— /api/upload 临时文件直写 %TEMP% 根目录同名路径，批量同名文件静默互覆盖
+- 方向：HTTP 端点运行时正确性（历史 54 轮未覆盖上传落盘路径；第 24 轮安全扫描查的是脱敏与 token 泄露、第 41 轮查可选依赖缺失 UX，均未核对上传临时文件的命名策略；54 轮已覆盖 dependabot/双语同步/守卫健康度等方向，本轮选未覆盖的上传链路）；开工时 git status 干净、HEAD=origin/main=772a1bc
+- 发现问题：/api/upload 的临时路径为 os.path.join(tempfile.gettempdir(), raw_name)——同 basename 即确定性同路径。批量队列中从不同文件夹上传两个同名文件（如 bracket.stl）时，后者静默覆盖前者；前端两条目拿到同一个 serverPath（f.serverPath = d.path），后续 model_info/preview/run 全部作用于同一文件；底面截面缓存键含路径（(path, orient, layer)），两条目共享同一缓存条目，且先上传者的后台预热线程可能在覆盖瞬间读到后者内容——预览/生成/缓存全链路串号，输出错误 STL 而无任何报错
+- 联网核实：docs.python.org/3/library/tempfile.html——mkdtemp 创建唯一命名临时目录（随机后缀，原子创建），调用方负责清理；StackOverflow/64147722 佐证 mkdtemp 不会重名。修复不引入新依赖（tempfile 已在导入行）
+- 修复：①临时路径改为 os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)——唯一子目录隔离同名上传，文件名保留（关键约束：/api/run 的输出名派生自 Path(inp).stem，改文件名会污染输出名，故只换目录不动文件名），firstcoat.py 与 firstcoat_en.py 同步修改（逻辑行 token 级一致，第 33 轮双语守卫约束）；②run_workflow_checks() 新增 1 项守卫（87→88）：锚点取修复行独有串 os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)，防回退到根目录同名覆盖
+- 验证：拦截能力实证——将 firstcoat.py 修复行改回 gettempdir 后新守卫 FAIL（双语守卫同步变红，佐证两守卫独立生效），还原后恢复 PASS；py_compile 通过；系统 Python（Accio pre-install 3.12.2，含 PyYAML）完整回归 88/88 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8，PyYAML 6.0.4）完整回归 88/88 ALL PASS；双语 token 同步 zh=11241 en=11241
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件）；②新发现：/api/upload 无 Content-Length 上限，rfile.read(ln) 全量入内存，超大文件可致 OOM——属健壮性增强，留待后续轮次；③上传临时目录无主动清理（依赖 OS 清理 %TEMP%），磁盘占用与修复前持平（每上传多一个目录级开销）；④本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
+- 状态：PASS

@@ -300,6 +300,17 @@ def run_workflow_checks():
         check('workflow python-version matches tested floor',
               ci_v == [floor] and rel_v == [floor],
               'ci=%r release=%r floor=%r' % (ci_v, rel_v, floor))
+    # 第 55 轮：/api/upload 的临时文件曾直接写 %TEMP% 根目录下的原始文件名——
+    # 批量队列里两个不同文件夹的同名文件（如 bracket.stl）共用同一路径，后上传的
+    # 静默覆盖先上传的；前端两条目拿到同一个 serverPath，预览/生成/截面缓存键
+    # （含路径）全部串号，先上传者的后台预热线程还可能读到后者的内容。mkdtemp
+    # 唯一子目录隔离：stem/name 不变（输出文件名派生自 Path(inp).stem，不可改），
+    # 路径唯一（缓存键随之隔离）。锚点取修复行独有串，防回退到根目录同名覆盖。
+    fc_path = os.path.join(ROOT, 'firstcoat.py')
+    with open(fc_path, encoding='utf-8') as f:
+        fc = f.read()
+    check('upload temp file isolated in unique mkdtemp dir',
+          "os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)" in fc)
     try:
         import yaml
     except ImportError:

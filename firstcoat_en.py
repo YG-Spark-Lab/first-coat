@@ -3607,7 +3607,12 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 self._json({"error": "Empty file"})
                 return
-            tmp_path = os.path.join(tempfile.gettempdir(), raw_name)
+            # Isolate same-basename uploads in a unique subdir: two files from different
+            # folders sharing a name would overwrite each other under the temp root — both
+            # queue entries then share one serverPath, so preview/generation/cache key
+            # (which includes the path) all cross-wire. mkdtemp gives a unique dir while
+            # keeping the file name (output name derives from Path(inp).stem).
+            tmp_path = os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)
             with open(tmp_path, 'wb') as f:
                 f.write(data)
             # warm the footprint cache in the background (default orientation and layer
