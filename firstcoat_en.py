@@ -1584,6 +1584,11 @@ window.onerror = function(msg, url, line, col, err) {
     return false;
 };
 
+// HTML escaping: any dynamic value spliced into innerHTML / insertAdjacentHTML
+// (file names, folder names, server error messages, log lines) must pass through
+// here first, so a maliciously named file/folder cannot inject HTML or script
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 // ═══════════════════════════════════════════════════════════
 // Adhesion film switch: collapse/expand the film settings (they are meaningless when no film is generated)
 document.getElementById('add_film').onchange = function() {
@@ -2126,7 +2131,7 @@ function renderFileList() {
         const sumText = ready ? paramSummary(f) : '';
         return `<div class="file-item" onclick="selectFile(${i}, event)" style="cursor:pointer${isSelected ? ';border-color:#58a6ff;background:#0d1b2a' : ''}">
             <input type="checkbox" class="file-check"${f.checked !== false ? ' checked' : ''} onclick="event.stopPropagation()" onchange="fileQueue[${i}].checked=this.checked" title="Check the files to include in the run">
-            <span class="name" style="color:${stateColor}" title="${f.name} (${stateText})">${f.name}</span>
+            <span class="name" style="color:${stateColor}" title="${esc(f.name)} (${stateText})">${esc(f.name)}</span>
             <span class="pm-sum" title="Settings currently used by this file">${sumText}</span>
             <span class="size" title="File size">${sizeText}</span>
             ${gearBtn}
@@ -2161,7 +2166,7 @@ async function requestPreview() {
         const d = await r.json();
         document.getElementById('section_progress').style.display = 'none';
         if (d.error) {
-            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">' + d.error + '</span>';
+            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">' + esc(d.error) + '</span>';
             return;
         }
         _lastPreview = { section: d.section, film_area: d.film_area, bed_warning: d.bed_warning, film_bounds: d.film_bounds, model_area: d.model_area, layer: d.layer, thickness: cfg.thickness };
@@ -2341,7 +2346,7 @@ function displayModelInfo(info) {
     }
     const matLabel = getMatLabel();
     const density = getDensity();
-    let html = `<b>${info.name}</b><br>
+    let html = `<b>${esc(info.name)}</b><br>
         Size: ${info.extents[0]} × ${info.extents[1]} × ${info.extents[2]} mm<br>
         Surface area: ${info.area_cm2} cm²`;
     if (info.volume_cm3 !== null) {
@@ -2788,7 +2793,7 @@ function fmRenderTree() {
         const active = cur === path || cur.replace(/\\+$/, '').startsWith(norm + '\\')
             || (path === 'ThisPC' && cur !== 'QuickAccess' && cur !== '' && /^[A-Za-z]:/.test(cur));
         if (active && path !== 'QuickAccess') el.classList.add('active');
-        el.innerHTML = `<span class="fm-ibox">${fmIco(icon, 16)}</span><span class="fm-tname">${name}</span>` + (meta ? `<span class="fm-tmeta">${meta}</span>` : '');
+        el.innerHTML = `<span class="fm-ibox">${fmIco(icon, 16)}</span><span class="fm-tname">${esc(name)}</span>` + (meta ? `<span class="fm-tmeta">${esc(meta)}</span>` : '');
         el.onclick = () => fmGo(path);
         tree.appendChild(el);
         if (el.classList.contains('active')) el.scrollIntoView({ block: 'nearest' });
@@ -2930,7 +2935,7 @@ function fmRenderDirs(d) {
     const mkRow = (icon, name, meta, path, dbl) => {
         const row = document.createElement('div');
         row.className = 'fm-row';
-        row.innerHTML = `<span class="fm-ibox">${fmIco(icon, 16)}</span><span class="fm-name">${name}</span><span class="fm-meta">${meta}</span>`;
+        row.innerHTML = `<span class="fm-ibox">${fmIco(icon, 16)}</span><span class="fm-name">${esc(name)}</span><span class="fm-meta">${esc(meta)}</span>`;
         row.onclick = () => {
             list.querySelectorAll('.fm-row.selected').forEach(r => r.classList.remove('selected'));
             row.classList.add('selected');
@@ -2973,8 +2978,8 @@ async function pollLogs() {
                 // insertAdjacentHTML only parses the new fragment; innerHTML+= would
                 // re-parse the whole log every time
                 el.insertAdjacentHTML('beforeend', cls
-                    ? `${timeHtml}<span class="${cls}">${msg}</span>\n`
-                    : `${timeHtml}${msg}\n`);
+                    ? `${timeHtml}<span class="${cls}">${esc(msg)}</span>\n`
+                    : `${timeHtml}${esc(msg)}\n`);
             });
             el.scrollTop = el.scrollHeight;
         }
@@ -3066,8 +3071,7 @@ async function generateBatchSummary() {
             rows.push([f.name, '—', '—', '—', '—', f.params ? 'Custom' : 'Global']);
         }
     }
-    // Real HTML table preview (units are in the headers, the material formula is footnoted)
-    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    // Real HTML table preview (units are in the headers, the material formula is footnoted); esc is the global one at the top of <script>
     const header = ['File name', 'Size (mm)', 'Volume (cm³)', 'Est. material (g)', 'Watertight', 'Settings source'];
     let html = '<table class="sum-table"><thead><tr>'
         + header.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>';

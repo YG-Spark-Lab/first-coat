@@ -1516,6 +1516,10 @@ window.onerror = function(msg, url, line, col, err) {
     return false;
 };
 
+// HTML 转义：凡拼进 innerHTML / insertAdjacentHTML 的动态值（文件名、目录名、
+// 服务端错误信息、日志行）一律先过这里，防恶意命名的文件/目录注入 HTML 或脚本
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 // ═══════════════════════════════════════════════════════════
 // 附着膜开关：折叠/展开膜参数区（不生成覆膜时膜参数无意义）
 // ═══════════════════════════════════════════════════════════
@@ -2053,7 +2057,7 @@ function renderFileList() {
         const sumText = ready ? paramSummary(f) : '';
         return `<div class="file-item" onclick="selectFile(${i}, event)" style="cursor:pointer${isSelected ? ';border-color:#58a6ff;background:#0d1b2a' : ''}">
             <input type="checkbox" class="file-check"${f.checked !== false ? ' checked' : ''} onclick="event.stopPropagation()" onchange="fileQueue[${i}].checked=this.checked" title="勾选要参与处理的文件">
-            <span class="name" style="color:${stateColor}" title="${f.name}（${stateText}）">${f.name}</span>
+            <span class="name" style="color:${stateColor}" title="${esc(f.name)}（${stateText}）">${esc(f.name)}</span>
             <span class="pm-sum" title="该文件当前生效参数">${sumText}</span>
             <span class="size" title="文件大小">${sizeText}</span>
             ${gearBtn}
@@ -2088,7 +2092,7 @@ async function requestPreview() {
         const d = await r.json();
         document.getElementById('section_progress').style.display = 'none';
         if (d.error) {
-            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">' + d.error + '</span>';
+            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">' + esc(d.error) + '</span>';
             return;
         }
         _lastPreview = { section: d.section, film_area: d.film_area, bed_warning: d.bed_warning, film_bounds: d.film_bounds, model_area: d.model_area, layer: d.layer, thickness: cfg.thickness };
@@ -2261,7 +2265,7 @@ function displayModelInfo(info) {
     }
     const matLabel = getMatLabel();
     const density = getDensity();
-    let html = `<b>${info.name}</b><br>
+    let html = `<b>${esc(info.name)}</b><br>
         尺寸：${info.extents[0]} × ${info.extents[1]} × ${info.extents[2]} mm<br>
         表面积：${info.area_cm2} cm²`;
     if (info.volume_cm3 !== null) {
@@ -2703,7 +2707,7 @@ function fmRenderTree() {
         const active = cur === path || cur.replace(/\\+$/, '').startsWith(norm + '\\')
             || (path === 'ThisPC' && cur !== 'QuickAccess' && cur !== '' && /^[A-Za-z]:/.test(cur));
         if (active && path !== 'QuickAccess') el.classList.add('active');
-        el.innerHTML = `<span class="fm-ibox">${fmIco(icon, 16)}</span><span class="fm-tname">${name}</span>` + (meta ? `<span class="fm-tmeta">${meta}</span>` : '');
+        el.innerHTML = `<span class="fm-ibox">${fmIco(icon, 16)}</span><span class="fm-tname">${esc(name)}</span>` + (meta ? `<span class="fm-tmeta">${esc(meta)}</span>` : '');
         el.onclick = () => fmGo(path);
         tree.appendChild(el);
         if (el.classList.contains('active')) el.scrollIntoView({ block: 'nearest' });
@@ -2845,7 +2849,7 @@ function fmRenderDirs(d) {
     const mkRow = (icon, name, meta, path, dbl) => {
         const row = document.createElement('div');
         row.className = 'fm-row';
-        row.innerHTML = `<span class="fm-ibox">${fmIco(icon, 16)}</span><span class="fm-name">${name}</span><span class="fm-meta">${meta}</span>`;
+        row.innerHTML = `<span class="fm-ibox">${fmIco(icon, 16)}</span><span class="fm-name">${esc(name)}</span><span class="fm-meta">${esc(meta)}</span>`;
         row.onclick = () => {
             list.querySelectorAll('.fm-row.selected').forEach(r => r.classList.remove('selected'));
             row.classList.add('selected');
@@ -2887,8 +2891,8 @@ async function pollLogs() {
                 const timeHtml = time ? `<span class="time">${time}</span> ` : '';
                 // insertAdjacentHTML 只解析新增片段，避免 innerHTML+= 每次重解析整个日志
                 el.insertAdjacentHTML('beforeend', cls
-                    ? `${timeHtml}<span class="${cls}">${msg}</span>\n`
-                    : `${timeHtml}${msg}\n`);
+                    ? `${timeHtml}<span class="${cls}">${esc(msg)}</span>\n`
+                    : `${timeHtml}${esc(msg)}\n`);
             });
             el.scrollTop = el.scrollHeight;
         }
@@ -2979,8 +2983,7 @@ async function generateBatchSummary() {
             rows.push([f.name, '—', '—', '—', '—', f.params ? '自定义' : '全局']);
         }
     }
-    // 真实 HTML 表格预览（单位随表头标注，耗材口径附说明）
-    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    // 真实 HTML 表格预览（单位随表头标注，耗材口径附说明）；esc 用 <script> 顶部全局版本
     const header = ['文件名', '尺寸 (mm)', '体积 (cm³)', '耗材预估 (g)', '水密性', '参数来源'];
     let html = '<table class="sum-table"><thead><tr>'
         + header.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>';

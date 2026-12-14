@@ -492,3 +492,14 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 7 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理，本轮又改了 firstcoat.py/firstcoat_en.py；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②上传临时目录清理、Origin 校验、路径归属三层均已落地，上传链路加固系列暂告一段落，下轮可换未检查方向（如 ci.yml 覆盖率、文档一致性、前端 JS 卫生）；③本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
 - 状态：PASS
+
+## 第 65 轮（定时增量优化）— 内嵌 JS 六处插值零转义：恶意命名的文件/目录可在页面内注入 HTML 或脚本
+- 方向：前端 JS 卫生（第 64 轮点名的未检查方向之一；历史 64 轮未覆盖前端输出编码；开工时 git status 干净、HEAD=origin/main=7404de8）
+- 发现问题：内嵌 JS 把用户可控动态值直接拼进 innerHTML / insertAdjacentHTML，全程无转义，共 6 处插值点：①文件列表 f.name（title 属性+文本两处，属性上下文可被引号闭合逃逸）；②模型信息 info.name；③目录树 name/meta；④目录列表 name/meta；⑤预览错误 d.error（服务端错误串可含路径）；⑥日志轮询 msg（日志行含处理过的文件名/路径）。上传文件名完全由磁盘文件决定——从他人分享的打印件压缩包拖入一个命名为 `<img src=x onerror=...>.stl` 的文件，一进队列即在页面执行脚本。本页面与 API 同源，第 63 轮 Origin 校验对同源 XSS 天然放行（第 64 轮已明示该假设），此缺口正是「XSS 引入后」的攻击入口。汇总表 HTML 预览已有局部 esc()（& < > 三字符）且确在使用，但其余 6 处均裸奔；toast 与 showExport 标题走 textContent 本就安全，paramSummary 只含数值与固定文案，亦安全
+- 联网核实：OWASP XSS 与 MDN innerHTML 口径一致——「任何动态值进入 innerHTML 前必须做 HTML 转义，属性上下文须额外转义引号」；OWASP 对反射型/存储型 XSS 的通用修复口径均为输出编码（output encoding）。修复不引入新依赖
+- 修复：①<script> 顶部新增全局 esc()（& < > " 四字符；" 的转义为文件列表 title 属性上下文所需，在纯文本上下文渲染为原字符无害）；②上述 6 处插值点全部过 esc（f.name×2、info.name、d.error、name×2、meta×2、msg×2）；③删除汇总表局部 esc 改用全局（调用方 esc(c)/esc(matLabel) 不变，行为增强为多转一个 "，文本上下文无害）；④firstcoat.py 与 firstcoat_en.py 逐处镜像（逻辑 token 一致，注释各用各语言）
+- 【顺带发现，已记入待完善】双语 token 守卫实际覆盖不到内嵌 JS：HTML_PAGE 是单个 Python 原始字符串（r'''），token 守卫按设计跳过 STRING token，历轮以「双语 token 同步 zh=11354 en=11354」验证 JS 改动属虚假安全感——JS 同步历来靠人工镜像，无任何自动拦截。本轮守卫故对中英两版分别锚定，不依赖 token 守卫兜底
+- 验证：拦截能力实证——把文件列表一处 esc(f.name) 篡回 f.name 后恰 1 项新守卫 FAIL（en 守卫独立不受影响），按行还原后恢复（沿用第 64 轮教训：不碰 git checkout）；系统 Python（3.12.2，PyYAML 6.0.4）与捆绑 runtime（3.12.8）双环境完整回归 101/101 ALL PASS（99→101，新增 2 项守卫）；py_compile 通过；两版内嵌 JS 提取后 node --check（v22.23.2）语法全过；三文件行尾核验纯 CRLF 无裸 LF
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 8 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理，本轮又改了 firstcoat.py/firstcoat_en.py；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②【本轮新增】内嵌 JS 无自动化双语同步守卫（token 守卫覆盖不到 HTML_PAGE 字符串内部），当前靠人工镜像+本轮新增的双版文本锚点，后续可考虑对提取出的 JS 做剥离文案后的结构对比守卫；③loadCfg() 无异常处理：/api/config 失败或 config 的 mode 值与单选框不匹配时，设置静默不生效且抛未捕获异常，可下轮补 try/catch 与空值兜底；④do_GET 仍未加 Origin 校验（只读且响应跨站不可读，维持第 63 轮低风险结论）；⑤本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
+- 状态：PASS

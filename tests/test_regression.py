@@ -405,6 +405,40 @@ def run_workflow_checks():
           and not _is_managed_upload('')
           and not _is_managed_upload(None))
     shutil.rmtree(_td, ignore_errors=True)
+    # 第 65 轮：内嵌 JS 曾把用户可控动态值直接拼进 innerHTML / insertAdjacentHTML，
+    # 无任何转义：上传文件名 f.name（文件列表 title 属性+文本两处）、模型信息
+    # info.name、目录浏览 name/meta、服务端错误 d.error、日志行 msg。恶意命名的
+    # 文件（如 <img src=x onerror=...>.stl，常见于他人分享的打印件压缩包）一进
+    # 队列即在页面内执行脚本；页面与 API 同源，第 63 轮 Origin 校验对同源 XSS
+    # 天然放行——本修复是「XSS 引入后」假设下的第一道兜底。修复：<script> 顶部
+    # 新增全局 esc()（& < > " 四字符，" 为 title 属性上下文所需），6 处插值点
+    # 全部过 esc；汇总表原有的局部 esc 删除改用全局（行为不变，" 的转义在文本
+    # 上下文无害）。toast 与 showExport 标题走 textContent 本就安全，未动。
+    # 注意：HTML_PAGE 是单个 Python 原始字符串，token 守卫跳过 STRING token，
+    # 看不到内嵌 JS——故本守卫中英两版都锚定，不依赖 token 守卫兜底。
+    check('embedded js escapes dynamic values before innerHTML (zh)',
+          fc.count('const esc =') == 1
+          and fc.count('esc(f.name)') == 2
+          and fc.count('esc(info.name)') == 1
+          and fc.count('esc(d.error)') == 1
+          and fc.count('esc(msg)') == 2
+          and fc.count('esc(name)') == 2
+          and fc.count('esc(meta)') == 2
+          and fc.count('esc(c)') == 1
+          and fc.count('esc(matLabel)') == 1)
+    fc_en_path = os.path.join(ROOT, 'firstcoat_en.py')
+    with open(fc_en_path, encoding='utf-8') as f:
+        fc_en = f.read()
+    check('embedded js escaping mirrored in en version',
+          fc_en.count('const esc =') == 1
+          and fc_en.count('esc(f.name)') == 2
+          and fc_en.count('esc(info.name)') == 1
+          and fc_en.count('esc(d.error)') == 1
+          and fc_en.count('esc(msg)') == 2
+          and fc_en.count('esc(name)') == 2
+          and fc_en.count('esc(meta)') == 2
+          and fc_en.count('esc(c)') == 1
+          and fc_en.count('esc(matLabel)') == 1)
     try:
         import yaml
     except ImportError:
