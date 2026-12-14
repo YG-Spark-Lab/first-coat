@@ -69,3 +69,29 @@ jobs:
       # 2026-09-23; see the round-38 note above).
       - name: Syntax-check embedded JS (both variants)
         run: node tests/check_embedded_js.js
+
+      # Round 77: install.ps1 / uninstall.ps1 / scripts/*.ps1 had no syntax gate -
+      # a parse error would only surface when a user double-clicks the script.
+      # Parser::ParseFile tokenizes and parses without executing (Microsoft docs:
+      # System.Management.Automation.Language.Parser), so the check is
+      # side-effect free and safe on CI. dist/ is gitignored, so the recursive
+      # glob only ever sees tracked scripts; new .ps1 files are covered
+      # automatically. Any parse error fails the build.
+      - name: Syntax-check PowerShell scripts
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Recurse -Filter *.ps1 -File
+          if ($files.Count -eq 0) { Write-Error 'no .ps1 files found'; exit 1 }
+          $failed = $false
+          foreach ($f in $files) {
+            $errs = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs)
+            if ($errs.Count -gt 0) {
+              $failed = $true
+              Write-Host "SYNTAX ERRORS in $($f.FullName):"
+              $errs | ForEach-Object { Write-Host "  line $($_.Extent.StartLineNumber): $($_.Message)" }
+            } else {
+              Write-Host "OK $($f.FullName)"
+            }
+          }
+          if ($failed) { exit 1 }

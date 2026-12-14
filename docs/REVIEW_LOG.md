@@ -609,3 +609,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留——版本升级（ZIP 重建+重传+tag）用户已明确留到下次再做，且升级时不得删除旧版本（Release 资产只增不删）；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；gho_ token 吊销；CI 目检因 gh 未登录仍待；②concept_film_principle 原理图是示意渲染风格（与本轮两张照片级写实图不同），分属不同章节暂可接受，若统一视觉体系可后续择轮重绘；③内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；④本轮改动进 docs/images/、README 双版与 tests/，不进四个便携 ZIP
 - 状态：PASS
+
+## 第 77 轮（定时增量优化）— CI 对 5 个 PowerShell 脚本零语法校验：解析错误只在用户双击脚本时暴露
+- 方向：CI 覆盖率盲区（按第 75/76 轮续接点核查 ci.yml 覆盖率与守卫健康度；前 76 轮中第 30/32 轮只规范化 bat/ps1 行尾编码、第 27 轮修 run/run_en 探测判据，5 个 ps1 的语法本身从未被任何自动化校验）；开工时 git status 干净、HEAD=origin/main=8c83c58
+- 发现问题：install.ps1 / uninstall.ps1 / scripts/do_build.ps1 / rebuild_src.ps1 / upload_assets.ps1 五个 PowerShell 脚本无任何语法门禁——test_regression.py 对 ps1 只有 BOM/CRLF/ASCII 三项卫生守卫，ci.yml 既有四个步骤（pip install、回归、build_variants --check-only、内嵌 JS 语法）全部不碰 ps1。PowerShell 解析错误（漏括号、字符串未闭合、非法运算符）会静默入库，直到用户双击 install.ps1 或维护者跑发布脚本时才暴露——install.ps1 面向最终用户，坏脚本直达终端
+- 联网核实：Microsoft 官方 Parser API（System.Management.Automation.Language.Parser::ParseFile）只 tokenize/parse 不执行、无副作用，是 PowerShell 语法检查的通行做法（meziantou.net 2026-02 的 GitHub Actions 校验文、win32-toolkit 的 PS5.1 语法测试、StackOverflow 68397836 均用同一 API）；本地实测该 API 对 5 个现脚本全 OK、对故意损坏的样本报 2 处错误（字符串未闭合 + 缺右括号），确认有拦截能力
+- 修复：①ci.yml 新增「Syntax-check PowerShell scripts」步骤（shell: pwsh）——递归 glob 全部 *.ps1 逐个 ParseFile，任一语法错误即 exit 1 红掉构建；dist/ 被 gitignore，CI checkout 只含 5 个受跟踪脚本，新增 ps1 自动纳入覆盖；②test_regression.py 新增 2 项守卫（137→139）：步骤在场且锚 ParseFile + *.ps1、「不执行」语义反向锚（pwsh/powershell 带参数调起、Invoke-Expression、& $f 调用）与 exit 1 出错即红
+- 验证：本地以仓库根为工作目录模拟 CI 步骤全量实跑，5 个受跟踪 ps1（加本地 dist/stage 的 8 个副本）全部 OK、exit 0；篡改实证两次——整步删除恰 2 项新守卫 FAIL、else 分支注入 & $f.FullName 恰 1 项「不执行」守卫 FAIL，均按行还原（未用 git checkout，沿用第 64/72 轮教训）；守卫自误伤一次并已修正——反向锚裸 '-File' 命中 Get-ChildItem -File 合法参数、'\bpwsh\b' 命中 'shell: pwsh' 声明行，收紧为调起形态（解释器名后跟参数）后双环境复验；系统 Python（3.12.2，PyYAML 6.0.4）与 FirstFlood_v1.3 捆绑 runtime（3.12.8）双环境完整回归 139/139 ALL PASS；ci.yml 与 test_regression.py 维持纯 CRLF（97/97、752/752）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml——新步骤将在该次运行中首次实战
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传+tag 用户已明确留到下次再做且旧版本资产只增不删；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；gho_ token 吊销；CI 目检因 gh 未登录仍待——本轮推送后 Actions 可一并目检新步骤首跑；160/161 层索引越界待用户指明出处）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③install.bat 的 Store 别名误导文案（第 75 轮待完善②）仍待择轮修；④本步骤用 pwsh 内置 Parser，未引入 PSScriptAnalyzer——后者能查风格与潜在 bug 但需装模块且规则集有争议，留待用户决策；⑤本轮改动进 .github/workflows/ci.yml 与 tests/，随下次源码包重建自然带上，不进四个便携 ZIP
+- 状态：PASS

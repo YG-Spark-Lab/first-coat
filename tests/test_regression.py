@@ -327,6 +327,34 @@ def run_workflow_checks():
           and 'firstcoat.py' in jschk and 'firstcoat_en.py' in jschk
           and 'runInThisContext' not in jschk
           and 'runInNewContext' not in jschk)
+    # 第 77 轮：install/uninstall/scripts 共 5 个 .ps1 此前零语法校验（第 30/32 轮
+    # 只规范化行尾编码，未验语法）——解析错误只会在用户双击脚本时才暴露。
+    # ci.yml 须用 Parser::ParseFile 静态解析全部 *.ps1：只解析、不执行
+    # （Microsoft docs: System.Management.Automation.Language.Parser），CI 里安全。
+    # 与第 67 轮同理，守卫锚定「解析在场 + 不执行 + 出错即红」三层语义：
+    # -File 或 & 调用会真跑安装脚本（CI 里产生副作用），故取反向锚。
+    def ps1_step_block(yaml_text):
+        lines = yaml_text.splitlines()
+        for i, l in enumerate(lines):
+            if 'Syntax-check PowerShell' in l:
+                blk = [l]
+                for l2 in lines[i + 1: i + 30]:
+                    if l2.strip().startswith('- name:'):
+                        break
+                    blk.append(l2)
+                return '\n'.join(blk)
+        return ''
+    ps1_step = ps1_step_block(ci)
+    check('ci.yml syntax-checks all PowerShell scripts',
+          'ParseFile' in ps1_step and '*.ps1' in ps1_step)
+    # 反向锚只认「真执行脚本」的形态：pwsh/powershell 带参数调起、& 调用、IEX。
+    # 两个实测误伤须避开：Get-ChildItem -File 是合法参数；'shell: pwsh' 是
+    # shell 声明非调起——故调起形态要求解释器名后跟参数（\s+-）。
+    check('ci.yml PowerShell check parses without executing',
+          bool(ps1_step) and 'exit 1' in ps1_step
+          and not re.search(r'\b(pwsh|powershell)\s+-', ps1_step)
+          and 'Invoke-Expression' not in ps1_step
+          and '& $f' not in ps1_step)
     # 第 43 轮：REVIEW_LOG 轮次标题必须顶格。第 40/41 轮之间曾缺失换行，
     # 「## 第 41 轮」被粘进上一行行末（- 状态：PASS## 第 41 轮），Markdown 不再
     # 将其渲染为标题，grep/锚点导航断裂。
