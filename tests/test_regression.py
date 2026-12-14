@@ -402,6 +402,34 @@ def run_workflow_checks():
         check('%s leads with value, not the personal story' % readme,
               rm.index(value_h) < rm.index(story_h),
               'value@%d story@%d' % (rm.find(value_h), rm.find(story_h)))
+    # 第 76 轮：两张故事概念图（concept_warping / concept_raft_pain）初版与真实
+    # FDM 现象差距过大（翘曲图画成双角变色独角+断裂支撑柱；筏层图画成悬空撕裂
+    # 的灰色板块），用户反馈「看不出生成的是什么」。已按真实现象重绘：翘曲 =
+    # 大件四角整片平滑翘起脱离热床、单层色、层纹可见、无支撑；筏层 = 钢铲撬开
+    # 开裂筏角、断口毛糙、底边残留。插回双版 README 故事对应情节处（第 70 轮
+    # 结构不变：仍在价值章节之后）。第 14 轮标注纪律延续：概念图 alt 必须含
+    # 「概念示意图/Concept art」。守卫锚定引用在场 + 标注在场 + 文件非平凡存在。
+    for readme, warp_alt, raft_alt in (
+            ('README.md', 'Concept art: ABS shrinkage warps',
+             'Concept art: prying a print off a thick raft'),
+            ('README.zh-CN.md', '概念示意图：ABS 收缩让大件四角整片翘起',
+             '概念示意图：厚筏层难以剥离')):
+        with open(os.path.join(ROOT, readme), encoding='utf-8') as f:
+            rm = f.read()
+        check('%s re-embeds both story concept arts with concept labels' % readme,
+              'docs/images/concept_warping_zh-CN.png' in rm
+              and warp_alt in rm
+              and 'docs/images/concept_raft_pain_zh-CN.png' in rm
+              and raft_alt in rm)
+        # 概念图仍须待在故事章节内（第 70 轮原则：叙事配图不占首屏）
+        story_h = '## Why I built this' if readme == 'README.md' else '## 我为什么做这个项目'
+        check('%s keeps story concept arts inside the story section' % readme,
+              rm.index(story_h) < rm.index('docs/images/concept_warping_zh-CN.png'))
+    for img in ('concept_warping_zh-CN.png', 'concept_raft_pain_zh-CN.png'):
+        p = os.path.join(ROOT, 'docs', 'images', img)
+        check('docs/images/%s exists and non-trivial' % img,
+              os.path.isfile(p) and os.path.getsize(p) > 100000,
+              '%d bytes' % (os.path.getsize(p) if os.path.isfile(p) else -1))
     # 第 72 轮：README 双版「13 种输入格式」的清单只列 11 个格式名，读者按列表
     # 数出来是 11 ≠ 13。13 的口径是扩展名数（firstcoat.py INPUT_EXTS 13 项：
     # STEP 含 .step/.stp、IGES 含 .iges/.igs），与 USAGE §13.1 表、release.yml

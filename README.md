@@ -1,4 +1,4 @@
-![FirstCoat — First-Layer Adhesion Film Generator](assets/banner.png)
+﻿![FirstCoat — First-Layer Adhesion Film Generator](assets/banner.png)
 
 **FirstCoat — First-Layer Adhesion Film Generator**
 Adds a thin adhesion membrane under your model's first layer — a raft replacement
@@ -164,10 +164,18 @@ Full parameter reference: [User Guide](docs/USAGE.en-US.md).
 
 I'm a 3D printing hobbyist — and a fairly new programmer. When I first got my
 printer, I couldn't get ABS to work no matter how I tuned it: prints warped off
-the plate, and shrinkage dragged supports down with them. My workaround was a
+the plate, and shrinkage dragged supports down with them.
+
+![Concept art: ABS shrinkage warps a large flat print up off the plate](docs/images/concept_warping_zh-CN.png)
+
+My workaround was a
 "brute force" trick — print everything on a thick raft. It worked until peel-off
 time: rafts are painful to remove, they ruin the bottom finish, and leftover bits
-shift your part's Z height. Then it clicked: **if a raft solves adhesion, why not
+shift your part's Z height.
+
+![Concept art: prying a print off a thick raft — rough bottom and Z-shifting residue](docs/images/concept_raft_pain_zh-CN.png)
+
+Then it clicked: **if a raft solves adhesion, why not
 replace it with a proper first-layer adhesion film?** FirstCoat ("first coat") is
 that idea turned into a tool — months of trial and error, solidified into one click.
 
