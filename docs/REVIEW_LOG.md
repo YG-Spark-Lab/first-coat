@@ -755,3 +755,25 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①v1.0.1 发布清单不变（捆绑 runtime 3.12.8→3.12.16、openpyxl 残留清理、归档 dist/、README 8 处下载链接与 verify_zip/rebuild_src 版本口径同步、重建 4 个 ZIP+SHA256SUMS 并重传需用户当场点头）；②CI 首跑目检结论仍未回写（gh 未登录；16:05 排队的控屏目检一次性任务已停用，其目检结果未见于本仓任何落盘文件，需另行确认）；③内嵌 JS 语义级全等守卫仍需真 JS 解析器（acorn 等），属引入 npm 依赖的产品级决策，留待用户；④PyYAML CVE 修复版监控不变；⑤README 残值「3.4」原本含义待用户回报；⑥本轮改动仅 tests/，不进四个便携 ZIP，随 v1.0.1 源码包自然带上
 - 状态：PASS
+## 第 91 轮（定时增量优化）— CI 首跑目检落地：五道闸门在真实 runner 上的执行证据（本轮零代码改动）
+- 方向：第 67/84/85/86/88/90 轮陆续加进 .github/workflows/ci.yml 的闸门，从未在真实 runner 上被目视核实（本机 gh CLI 未登录、私有库运行日志归档端点 /actions/runs/<id>/logs 匿名取回为 404）；第 84~90 轮「CI 首跑目检仍待」已积 6 次推送未核，本轮以 ADH 控屏（Windows x64、accio-adh check 就绪、adh 0.1.8）在已登录的 Chrome 里直接读 Actions 页面补齐
+- 发现问题：无。三次运行全绿，且每道闸门都有真实耗时与可读日志正文；两个显示 0s 的步骤（Build STL-only variants、Syntax-check PowerShell scripts）展开后确有输出，属亚秒步长四舍五入，不是跳过——这条正是本轮要排除的假绿
+- 联网核实：GitHub 侧口径——私有仓运行日志需鉴权，本仓未登录直取归档端点返 404（实测），故只能走 UI 目检；GitHub 的日志 Search 过滤器只作用于「已展开」步骤的正文，未展开任何步骤时计数恒为 0/0（实测踩中一次并纠正），该限制记入本条以免下次误判；Skills/ADH 侧口径——元素离屏时 visible:false 且 y 为负，点击不会展开，改路由（提交页 → regression 作业 → 日志 Search 过滤器）比重复点击有效
+- 修复：无代码改动。本轮只做只读目检与本条落盘，回归基线维持 170/170
+- 验证：三次 CI 运行的 regression 作业均 success——
+  ① #70 / commit 2f4b76b（第 88 轮 parity 闸门）/ run 49238251754 / job 151478241547 / 1m11s
+  ② #71 / commit d9164b8（第 89 轮 README 守卫）/ 1m13s（Dec 14 2026 16:11 GMT+8）
+  ③ #72 / commit 6b5bb76（第 90 轮源码包对账）/ run 49243003690 / job 151493865364 / 1m27s
+  以 #72 为主证（它叠加了前两轮全部闸门），13 步实测耗时：Set up job 1s、actions/checkout 7s、actions/setup-python 5s、Install dependencies 34s、Run regression tests 3s、Build STL-only variants 0s、Syntax-check embedded JS 4s、Check embedded JS zh/en structural parity 1s、Syntax-check PowerShell scripts 0s、Static-analyze PowerShell scripts 28s、Post setup-python 0s、Post checkout 2s、Complete job 0s
+  各闸门正文（逐字）：
+  - Run regression tests：作业日志共 188 行。第 148~153 行是第 89/90 轮新增守卫——`[PASS] tracked markdown has no root-absolute links`、`[PASS] every local markdown link target exists`、`[PASS] every local markdown link target is git-tracked`、`[PASS] both READMEs are BOM-free`、`[PASS] source zip written through shared filter`、`[PASS] source zip ships only git-tracked files`；第 187 行 `==== 0 failure(s) ====`，第 188 行 `ALL PASS`，全程零条 [FAIL]
+  - Build STL-only variants (code check)：`[0k] zh STL-only patches: {'INPUT_EXTS':>['.stl'], 'OUTPUT_FORMATS'=>['stl'], 'accept'=>.stl x2, 'badge+hide-format-rows'}` 与 en 同款一行，说明 --check-only 通过且中英两版都被检查
+  - Syntax-check embedded JS：`PASS firstcoat.py: embedded JS compiles (78021 chars)`、`PASS firstcoat_en.py: embedded JS compiles (85219 chars)`
+  - Check embedded JS zh/en structural parity：`PASS fns: zh=93 en=93`、`PASS listeners: zh=5 en=5`、`PASS urls: zh=13 en=13`、`PASS ids: zh=80 en=80`、`PASS sels: zh=6 en=6`
+  - Syntax-check PowerShell：`Get-ChildItem -Recurse -Filter *.ps1 -File` 后逐个 `OK D:\a\firstcoat\firstcoat\install.ps1` 等 5 个脚本（根 2 个 + scripts/ 3 个）
+  - Static-analyze PowerShell：`Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force` → `PSScriptAnalyzer OK (5 scripts; curated correctness subset; PSUseCompatibleSyntax target 5.1)`
+  结论：170 项回归、STL-only 变体构建检查、内嵌 JS 语法、中英结构对等、pwsh 语法、PSScriptAnalyzer 六类闸门在真实 runner 上全部执行且为绿，且都能取到具体日志行，非「整体绿」笼统判断。Install dependencies 34s 为真实 pip 安装耗时，其正文未展开——但回归作业要跑出 170 项 PASS 必先装成 trimesh/shapely 等依赖，成功由下游证据反证
+- 顺带（只读核对，未改动）：About 与实际交付一致——描述为「FirstCoat - first-layer adhesion film generator for 3D printing. Builds a thin bottom film that replaces rafts: better bed adhesion, warp resistance and a smooth bottom face, with zero Z-height penalty.」，Website 指向 github.com/YG-Spark-Lab/first-coat/releases，Topics 8 项（3d-printing、3mf、bed-adhesion、mesh-processing、python、shapely、stl、trimesh）；Social preview 区块在该私有库 Settings→General 底部并不存在（Archives、Issues、Danger Zone 之后直接进页脚），故无预览图可核对，属平台对该库不提供该区块，不是缺漏待补
+- 提交：本轮仅追加本文件，随提交推送 origin/main；不改 workflow、tests、脚本，不触碰 ZIP/tag/Release
+- 待完善：①v1.0.1 发布清单不变（捆绑 runtime 3.12.8→3.12.16、openpyxl 残留清理、归档 dist/、README 8 处下载链接与 verify_zip/rebuild_src 版本口径同步、重建 4 个 ZIP+SHA256SUMS 并重传需用户当场点头）；②main 分支至今未设 branch protection（首页横幅「Your main branch isn't protected」），是否开启属用户决策，未擅自改动；③内嵌 JS 语义级全等守卫仍需真 JS 解析器（acorn 等），属引入 npm 依赖的产品级决策；④PyYAML CVE-2026-142207 仍无修复版，监控不变；⑤README 残值「3.4」原本含义待用户回报；⑥本轮零代码改动，不影响四个便携 ZIP
+- 状态：PASS
