@@ -157,6 +157,42 @@ def run_workflow_checks():
           and 'Upload release notes' in names)
 
 
+def run_bilingual_checks():
+    """中英双版逻辑同步守卫（第 33 轮新增，把第 30 轮的人工核验变成永久守卫）：
+    firstcoat.py 与 firstcoat_en.py 只允许界面文案不同，逻辑必须零分叉。
+    做法：tokenize.generate_tokens 取 (type, string) 流，剔除非逻辑 token 后
+    两版必须逐一对齐。须剔除的实测清单（Python 3.12.8 验证）：
+    STRING/COMMENT/NL/NEWLINE/INDENT/DEDENT，以及 3.12+ PEP 701 把 f-string
+    拆出的 FSTRING_START/MIDDLE/END（文案差异正落在 MIDDLE 里；低版本无此
+    三常量，用 getattr 兜底以兼容 3.11 等环境的单 STRING f-string）。
+    任一版本单独改动逻辑——数值字面量、标识符、运算符、控制流——都会暴露。
+    语法残缺会抛 TokenizeError/IndentationError，由 main() 异常守卫记 FAIL。"""
+    import tokenize
+
+    skip = {tokenize.STRING, tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE,
+            tokenize.INDENT, tokenize.DEDENT}
+    for n in ('FSTRING_START', 'FSTRING_MIDDLE', 'FSTRING_END'):
+        skip.add(getattr(tokenize, n, None))
+    skip.discard(None)
+
+    def logic_stream(path):
+        with open(path, encoding='utf-8') as f:
+            code = f.read()
+        lines = iter(code.splitlines(True))
+        return [(t.type, t.string)
+                for t in tokenize.generate_tokens(lines.__next__)
+                if t.type not in skip]
+
+    zh = logic_stream(os.path.join(ROOT, 'firstcoat.py'))
+    en = logic_stream(os.path.join(ROOT, 'firstcoat_en.py'))
+    check('bilingual logic token count', len(zh) == len(en),
+          'zh=%d en=%d' % (len(zh), len(en)))
+    diff = next((i for i, (a, b) in enumerate(zip(zh, en)) if a != b), -1)
+    check('bilingual logic in sync', diff < 0,
+          '' if diff < 0 else 'first divergence at token %d: %r vs %r'
+          % (diff, zh[diff], en[diff]))
+
+
 def main():
     try:
         run_script_checks()
@@ -166,6 +202,10 @@ def main():
         run_workflow_checks()
     except Exception as e:  # noqa: BLE001
         check('workflow checks exception', False, repr(e))
+    try:
+        run_bilingual_checks()
+    except Exception as e:  # noqa: BLE001
+        check('bilingual checks exception', False, repr(e))
     for name in ('M1', 'M2', 'M3'):
         try:
             run_one(name)
