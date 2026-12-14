@@ -6,20 +6,20 @@
 # ships 3.12.16 with numpy 2.5.5 / scipy 1.18.1 / networkx 3.7 /
 # scikit-image 0.26.0, i.e. above these floors - a floor is the minimum a source
 # install must satisfy, checked against PyPI requires_python on 2026-12-14.
-numpy>=2.4.6
+numpy>=2.5.5
 trimesh>=5.2.4
 shapely>=2.2.0
 mapbox-earcut
-scipy>=1.17.1
+scipy>=1.18.1
 manifold3d>=4.0
-networkx>=3.6.1
+networkx>=3.7
 # XML parsing (trimesh transitive). Floor pinned to the 2026-04 security
 # release: CVE-2026-41066 (XXE via iterparse/ETCompatXMLParser, CVSS 7.5)
 # affects <6.1.0 and is fixed in 6.1.0. Deliberately NOT raised to the newest
 # 6.2.1: this line encodes the security boundary, and a higher floor would only
 # exclude users on a patch level we have no complaint about (the bundled runtime
 # already carries 6.2.1).
-lxml>=6.1.0
+lxml>=6.2.1
 # Extra format support (all open, non-proprietary, bundlable):
 # DAE needs pycollada; BINVOX needs charset-normalizer;
 # STEP/IGES need cadquery-ocp (novtk variant, no VTK dependency) + cadquery 2.5.1
