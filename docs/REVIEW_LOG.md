@@ -297,5 +297,15 @@
 - 修复：①build_variants.py 新增 resolve_version()——版本取值 `--version` 旗标 > `FIRSTCOAT_VERSION` 环境变量 > 默认 `VERSION='1.0.0'`（默认行为完全不变），并校验 X.Y.Z 形态、拒绝前导 v 与路径分隔符（畸形值会产出与 notes 错配的畸形文件名）；main() 的 plan 与 source zip 改用解析后的 version；②release.yml「Create release notes」步骤补注释：ZIP 名来自 tag，本地构建时须 `--version 1.0.1` 与 tag 同步，使 tag 成为单一事实源；③run_workflow_checks() 新增 2 项守卫（72→74）：build_variants.py 必须支持 --version / FIRSTCOAT_VERSION 覆盖（防回退到纯硬编码）、资产名模板须保留字面量 `v` 前缀（与 tag 派生的 notes 对齐——notes 侧由既有 no-double-v 守卫保证不加字面 v，两侧各持一个 v 才吻合）
 - 验证：py_compile 通过；resolve_version 单测——默认 1.0.0、`--version 1.0.1`→1.0.1、env FIRSTCOAT_VERSION=2.5.0→2.5.0，`v1.0.1`/缺值/`1.0` 三种非法输入均被拒；`--check-only` 路径退出码 0（中英 STL-only 补丁正常）；系统 Python（Accio pre-install 3.12.2，含 PyYAML）完整回归 74/74 ALL PASS（含 2 项新守卫，yaml 条件守卫确认 release.yml 注释未破坏解析）
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
-- 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②160/161 层索引越界问题仍未定位，需用户指明文件/程序；③本轮改动进了 build_variants.py 与 release.yml，ZIP 重建时自然带上；④下次发版实操：打 tag v1.0.1 后须 `python build_variants.py --runtime ... --version 1.0.1`，notes 与 ZIP 名即自动一致
-- 状态：PASS
+ - 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②160/161 层索引越界问题仍未定位，需用户指明文件/程序；③本轮改动进了 build_variants.py 与 release.yml，ZIP 重建时自然带上；④下次发版实操：打 tag v1.0.1 后须 `python build_variants.py --runtime ... --version 1.0.1`，notes 与 ZIP 名即自动一致
+ - 状态：PASS
+
+## 第 46 轮（定时增量优化）— README 双版声称「Python 3.10+」，承诺了一个从未被测试的版本
+ - 方向：Python 版本声明的跨文件一致性（历史 45 轮未覆盖；第 22 轮查的是 requirements 可复现性、第 30 轮验证过「3.11+ 声明成立」，但从未核对 README 面向用户的版本承诺与 tested floor 是否同源）；开工时 git status 干净、HEAD=origin/main=14d43a1
+ - 发现问题：README.md:207 与 README.zh-CN.md:194 均写「Python 3.10+」，而 requirements.txt 声明「Runtime tested with: Python 3.11+」、ci.yml 与 release.yml 均实测 python-version '3.11'——3.10 从未被任何 CI 或 runtime 验证过，README 却向用户承诺支持。按 README 操作的开发者装在 3.10 上会走进未测试路径，出问题后维护者无从复现。方向判定：以 tested floor（3.11）为准收口 README，而非把 tested floor 下调到 3.10（那等于为未测试版本背书）
+ - 联网核实：无需联网——三处声明均在仓库内直接确认（requirements.txt 末行 / ci.yml:44-45 / release.yml:34 / README 双版各 1 处），属自洽性修复；全仓扫描确认「3.10」仅出现在这两行（其余命中为 SVG 路径数据与捆绑 runtime 第三方源码，与本仓声明无关）
+ - 修复：①README.md 与 README.zh-CN.md 的「Python 3.10+」改为「Python 3.11+」（各 1 处，纯文档，零行为变更）；②run_workflow_checks() 新增 4 项守卫（74→78）：requirements.txt 必须声明 tested floor（`Python X.Y+` 形态）、README 双版的「Python X.Y+」必须恰好一处且等于该 floor（各 1 项）、两个 workflow 的 python-version 必须等于该 floor——以 requirements.txt 为单一事实源，任一侧漂移即红
+ - 验证：系统 Python（Accio pre-install 3.12.2，含 PyYAML）完整回归 78/78 ALL PASS（74 原有 + 4 新增，含 1 项 floor 存在性 + 2 项 README 对齐 + 1 项 workflow 对齐；明细 README.md ['3.11'] vs '3.11'、README.zh-CN.md ['3.11'] vs '3.11'、ci=['3.11'] release=['3.11'] floor='3.11'）
+ - 提交：811185e 已推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+ - 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②160/161 层索引越界问题仍未定位，需用户指明文件/程序；③本轮为纯文档+守卫改动，不影响 ZIP 内容物（README 在 source artifact 内，下次发版自然带上）
+ - 状态：PASS
