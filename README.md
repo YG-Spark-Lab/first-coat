@@ -80,7 +80,7 @@ Note: the Z height is unchanged with or without the film — the film sits insid
 
 ## Features
 
-- **13 input formats**: STL / 3MF / OBJ / PLY / GLTF / GLB / OFF / DAE / BINVOX / STEP / IGES
+- **13 input formats**: STL / 3MF / OBJ / PLY / GLTF / GLB / OFF / DAE / BINVOX / STEP (.step / .stp) / IGES (.iges / .igs)
 - **7 output formats**: STL / 3MF / OBJ / PLY / GLTF / OFF / DAE
 
 > **Why 13 inputs but 7 outputs?** Input goes through one shared "read → triangulate" pipeline, so broad coverage is cheap; each output format needs its own writer and geometry-fidelity validation. More output formats (and a unified input/output format list) are planned for future releases.

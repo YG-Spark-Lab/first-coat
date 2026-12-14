@@ -334,6 +334,21 @@ def run_workflow_checks():
         check('%s leads with value, not the personal story' % readme,
               rm.index(value_h) < rm.index(story_h),
               'value@%d story@%d' % (rm.find(value_h), rm.find(story_h)))
+    # 第 72 轮：README 双版「13 种输入格式」的清单只列 11 个格式名，读者按列表
+    # 数出来是 11 ≠ 13。13 的口径是扩展名数（firstcoat.py INPUT_EXTS 13 项：
+    # STEP 含 .step/.stp、IGES 含 .iges/.igs），与 USAGE §13.1 表、release.yml
+    # notes「all 13 input formats」、DESIGN §3.2「13 种输入」一致。已在清单里
+    # 标注扩展名对使计数自证；守卫锚定扩展名标注在场 + 计数口径仍是 13，
+    # 防回退到 11 项裸清单，也防误把口径改成 11。
+    for readme, step_ann, iges_ann, count_s in (
+            ('README.md', 'STEP (.step / .stp)', 'IGES (.iges / .igs)',
+             '**13 input formats**'),
+            ('README.zh-CN.md', 'STEP（.step / .stp）', 'IGES（.iges / .igs）',
+             '**13 种输入格式**')):
+        with open(os.path.join(ROOT, readme), encoding='utf-8') as f:
+            rm = f.read()
+        check('%s input-format list accounts for the 13-extension count' % readme,
+              step_ann in rm and iges_ann in rm and count_s in rm)
     # 第 68 轮：USAGE 双版的上传说明与代码实际行为对齐。第 55 轮已把同名上传
     # 隔离进 mkdtemp 唯一子目录（docs.python.org tempfile.mkdtemp：随机字符目录、
     # 无竞态、调用方负责清理），第 56/57 轮又加了 2 GiB 服务端上限与前端预检

@@ -75,7 +75,7 @@
 
 ## 特性
 
-- **13 种输入格式**：STL / 3MF / OBJ / PLY / GLTF / GLB / OFF / DAE / BINVOX / STEP / IGES
+- **13 种输入格式**：STL / 3MF / OBJ / PLY / GLTF / GLB / OFF / DAE / BINVOX / STEP（.step / .stp）/ IGES（.iges / .igs）
 - **7 种输出格式**：STL / 3MF / OBJ / PLY / GLTF / OFF / DAE
 
 > **关于输入/输出格式数量差异**：输入侧走"读取 → 三角化"统一管线，格式覆盖广；输出侧每种格式都需要独立的写入器与几何保真校验，目前提供 7 种主流格式。后续版本会逐步扩充输出格式（并评估统一输入/输出格式清单），让输入支持的每种格式都能等格式导出。

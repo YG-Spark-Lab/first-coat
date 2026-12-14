@@ -562,3 +562,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，守卫应转绿
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 13 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待——本轮修复后若 Actions 转绿即同时证明守卫恢复灵敏；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③DESIGN.zh-CN.md 无自动化守卫（静态设计随笔，行为契约已由 USAGE/README 守卫覆盖，刻意不加散文锚点防过宽误判）；④本轮改动仅 docs/，不进便携 ZIP
 - 状态：PASS
+
+## 第 72 轮（定时增量优化）— README 双版「13 种输入格式」清单只列 11 个格式名，计数自相矛盾
+- 方向：文档与代码行为一致性（第 68/69 轮覆盖 USAGE 上传链路与 FAQ Q6，本轮补 README 特性清单的格式计数口径；开工时 git status 干净、HEAD=origin/main=25909af）
+- 发现问题：README 双版「特性」首条写「13 种输入格式」却只列 11 个格式名（STL / 3MF / OBJ / PLY / GLTF / GLB / OFF / DAE / BINVOX / STEP / IGES），读者按列表数得到 11 ≠ 13。13 的真实口径是扩展名数（firstcoat.py INPUT_EXTS 共 13 项：STEP 含 .step/.stp、IGES 含 .iges/.igs），USAGE §13.1 表早已按扩展名对正确标注，release.yml notes「all 13 input formats」与 DESIGN §3.2「13 种输入」也均按 13 口径，唯 README 清单未标注扩展名对，计数无法自证
+- 联网核实：无需联网——仓库内自洽性修复（firstcoat.py INPUT_EXTS 13 项、USAGE §13.1 表、release.yml notes、DESIGN §3.2 四处佐证 13 口径）
+- 修复：①README.md 与 README.zh-CN.md 特性行标注扩展名对（en: STEP (.step / .stp) / IGES (.iges / .igs)；zh 用全角括号），清单即可数出 13，与全部既有口径一致，不改任何计数数字；②test_regression.py 新增 2 项守卫（114→116，双版各 1）：扩展名标注在场 + 计数口径仍为 13，防回退到 11 项裸清单，也防误把口径改成 11
+- 验证：拦截能力实证——把 zh 版扩展名标注篡回裸清单后恰 1 项新守卫 FAIL，还原后恢复（中途重蹈第 64 轮教训一次：用 git checkout 还原篡改，把未提交的本轮修复一并还原，按行重做该处编辑后复验通过——篡改实证须先提交或按行还原）；系统 Python（3.12.2，PyYAML 6.0.4）与 FirstFlood_v1.3 捆绑 runtime（3.12.8）双环境完整回归 116/116 ALL PASS；py_compile 通过；test_regression.py 行尾纯 CRLF（628/628），README 双版各仅 1 行变更、行尾维持原状（zh CRLF / en LF，git diff 无行尾 churn）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 14 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；gho_ token 吊销；CI 目检因 gh 未登录仍待——本轮已复核 origin/main=25909af 与 HEAD 一致；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②requirements-dev.txt 的 PyYAML CVE-2026-142207 经本轮联网复核仍无补丁版（Tenable/Rapid7/Debian/Snyk/GHSA 口径一致：through 6.0.4），文件内注释仍然成立，无需改动；③内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；④build_variants.py:151 进度打印硬编码「copying runtime (539MB)」与第 71 轮实测 540.9MB 不符，属建造日志文案、不改变构建产物，可下轮顺手修；⑤本轮改动仅 README 双版与 tests/，不进便携 ZIP
+- 状态：PASS
