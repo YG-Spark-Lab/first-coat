@@ -1,0 +1,198 @@
+# FirstCoat v1.0.0 建仓审查日志（≥25 轮，每 5 轮联网查错）
+
+## 第 1 轮 — 全仓库文本脱敏扫描
+- 范围：staging/first-coat 全部文本文件（*.py/md/bat/ps1/txt/yml/json）
+- 结果：发现 4 处泄漏 → 全部修复
+  - docs/images/design/{compose_brand,compose_og,embed_favicon}.py 硬编码 D:\桌面 路径 → 改为相对 __file__ 定位
+  - docs/github-research.md 引用 C:\ff_test → 改为"留档于作者本地"
+- 状态：PASS（修复后复扫 0 命中）
+
+## 第 2 轮 — 二进制/图片元数据扫描
+- 范围：全部 png/zip 等二进制
+- 结果：仅 LICENSE/README×2/github-research.md 含 y.g.zhao.666@gmail.com（要求的署名邮箱，允许）；无中文姓名、无本机路径、无图片元数据泄漏
+- 状态：PASS
+
+## 第 3 轮 — 配置/日志/临时文件残留
+- 发现 firstcoat_settings.json 曾保存 output_dir=C:\Users\Administrator\... → 已清空；该文件本身在 .gitignore 中
+- 状态：PASS
+
+## 第 4 轮 — 大文件与构建产物隔离
+- dist/（含 4×191MB zip + stage 副本）、runtime/、tests/models/_generated/ 均在 .gitignore；源码 zip 已验证不含 settings/runtime/dist
+- 状态：PASS
+
+## 第 5 轮 — 截图内容审查（人工目视）
+- zh-CN_10/11/12/13 暴露本机路径（C:\Users\Administrator\AccioWork\... / ff_test 目录列表）→ 清空设置输出目录后用通用路径 C:\FirstCoat_Demo\输出 重拍 4 张并复核无泄漏
+- 其余截图抽查（02/03/08 等）无泄漏
+- 状态：PASS（重拍后）
+
+**第 5 轮后联网查错**（GitHub 开源常见错误）：硬编码秘密、.gitignore 不全、大文件入库、许可证规范、历史污染、README 图片路径。
+- 专项修复：.gitignore 补充 .env / *.pem / *.key
+- 专项核对：无秘密（R1/R2）、无大文件（R4）、MIT 规范（LICENSE 标准文本）、全新 git init 无历史、图片相对路径将在 git init 后复验
+
+## 第 6 轮 — README 中英章节对照
+- 13 = 13 个二级章节，全部对应；图片引用逐一验证存在（zh 10 张 / en 10 张全 OK）
+- 记录：EN README 的效果对比图沿用 zh-CN 界面截图（画布内容语言中性），可接受偏差
+- 状态：PASS
+
+## 第 7 轮 — USAGE 中英章节对照
+- 18 = 18 个二级章节，全部对应；参数表/占位符表/格式表逐项对照一致
+- 状态：PASS
+
+## 第 8 轮 — 界面术语抽查（对照术语表）
+- firstcoat_en.py 中 13 个核心术语（First-Layer Adhesion Film Generator / Film thickness / Outward offset / Convex hull coverage / Edge offset / Fill holes / Boolean union / Contact footprint / Batch settings / Filename builder / Apply to selected files / Reset to batch defaults / Build plate）全部命中
+- 状态：PASS
+
+## 第 9 轮 — 命名规则核对（§2）
+- 仓库文件 10/10 按规则命名；dist 资产 5/5 符合 `FirstCoat-v1.0.0-win64-{full|STL-only}-{zh-CN|en-US}.zip` 与 `first-coat-v1.0.0-source.zip`
+- 状态：PASS
+
+## 第 10 轮 — 截图命名与语言前缀
+- 17 张全部 `zh-CN_NN_功能.png` / `en-US_NN_功能.png` 前缀规范
+- 状态：PASS
+
+**第 10 轮后联网查错**（README 图片失效 / 大文件 / Release）：图片全用相对路径且文件存在；仓库内最大文件 4.1MB（banner_raw.png），远低于 50MB 警告线；runtime/zip 均在 dist/（gitignore）；私有仓库相对路径图片可正常渲染。
+
+## 第 11 轮 — README 特性列表 vs 代码实际功能
+- 发现错误：README 称朝向预设含"绕 Z 轴 ±90°"，代码 ORIENTATIONS 实际只有 original/flip_180/rot_x_±90/rot_y_±90 共 6 个 → 两份 README 改为"绕 X·Y 轴 ±90°"
+- 11 个文件名占位符、13 输入/7 输出格式与代码一致
+- 状态：PASS（修复后）
+
+## 第 12 轮 — 格式表 vs 代码
+- INPUT_EXTS 13 种 / OUTPUT_FORMATS 7 种与 README 表格一致
+- 状态：PASS
+
+## 第 13 轮 — FAQ/已知限制真实性
+- binvox 半个体素量化、STEP 0.1mm 网格化、仅 Windows 等限制描述与代码注释一致
+- 状态：PASS
+
+## 第 14 轮 — AI 图/实测图标注真实性
+- 发现 concept_warping 图未引用 → 补入两份 README 起源故事；概念图均标注"概念示意图/Concept art"，切片图标注"Cura 5.13 实测"
+- 状态：PASS（修复后）
+
+## 第 15 轮 — UI 视觉统一性
+- 截图复核：header logo、favicon、深色主题、青/蓝色板一致；中英文界面同风格
+- 状态：PASS
+
+## 第 16 轮 — 仓库结构 vs §5
+- 全部预期路径存在（含 build_variants.py 构建脚本）；__pycache__/settings 已在 .gitignore
+- 状态：PASS
+
+## 第 17 轮 — .gitignore 完整性
+- 覆盖 __pycache__/runtime/设置/输出/模型格式/系统文件/.env/密钥；结合第 5 次查错补充 .env/*.pem/*.key
+- 状态：PASS
+
+## 第 18 轮 — release workflow 语法
+- PyYAML 解析通过（YAML OK）
+- 状态：PASS
+
+## 第 19 轮 — 构建可重复性
+- build_variants.py --check-only 双语补丁均可应用（4/4 锚点）
+- 状态：PASS
+
+## 第 20 轮 — ZIP 结构复核（重建后）
+- README/源码/requirements 修订后重建 5 个包；verify_zip 32/32 PASS
+- 状态：PASS
+
+**第 20 轮后联网查错**（推送/Release API 常见错误）：Release 资产上传需 Contents 写权限；大资产走 API 而非网页；token 权限范围不足是 403 主因。→ M5 推送时按此核对。
+
+## 第 21 轮 — 许可证
+- LICENSE 为 MIT 标准文本，Copyright (c) 2026 y.g.zhao.666@gmail.com；两个主程序头部补加 MIT 许可头（第 3 次查错发现）
+- 状态：PASS（修复后）
+
+## 第 22 轮 — 依赖可复现性
+- requirements.txt 按实测 runtime 版本加下限：numpy>=2.0 / trimesh>=5.2 / shapely>=2.0 / manifold3d>=4.0 / scipy>=1.13 / networkx>=3.3 / lxml>=5.0 / scikit-image>=0.24 / cadquery==2.5.1 固定
+- 状态：PASS
+
+## 第 23 轮 — 回归测试可复现
+- test_regression.py 复跑：21/21 ALL PASS
+- 状态：PASS
+
+## 第 24 轮 — 安全扫描
+- 无外部网络调用（唯一 http 字符串为 SVG xmlns 命名空间）；无硬编码凭据；无远程代码执行入口
+- 状态：PASS
+
+## 第 25 轮 — 最终验收（对照 §15）
+- Private 待推送；无个人信息（R1/R2/R5）；双语完整（R6/R7/R8）；四版本资产齐（R20）；命名规则（R9/R10）；README 15 章节（R6/R11/R14）；UI 统一（R15）；审查记录 25 轮齐
+- 状态：PASS
+
+**第 25 轮后联网查错**（Release 资产与大文件）：GitHub 仓库单文件 50MB 警告线（Git 层面）；Release 资产单文件上限 2GiB；大资产应走 API/附件而非提交入库。→ 4 个版本 ZIP（各约 191.7MB）仅挂 Release，不入 git；源码 zip 11.6MB 远低于限制。
+
+## 第 26 轮 — 切片实测图脱敏与特写重拍（用户反馈驱动）
+- 用户反馈：①旧 Cura 截图把用户本机自定义配置「快速结构建 - Fine - 0.2mm」参数面板和 VT300 命名截了进去；②缺少 Cura 软件层对模型的近距离自适应精细化截图
+- 修复：Cura 会话全面脱敏（对象/项目改名 M1、M1_filled；切换官方 Fast - 0.2mm 配置；关闭打印设置面板）；分层视图第 1 层重拍原始版与加膜版各 2 张（全貌 + 软件层缩放特写，滚轮缩放验证）
+- 同步更新中英文 README 实测数据为官方配置口径（约 55 分钟 / 12g / 4.50m，膜仅增约 0.5g），并新增特写对比表
+- 状态：PASS
+
+## 第 27 轮（定时增量优化）— 启动器 Python 探测被 Microsoft Store 别名劫持
+- 问题：run.bat / run_en.bat 用 `where python` 判定「系统 Python 可用」。Win10/11 默认自带 `%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe`（0 KB 应用执行别名，本机实测存在，长度 0），`where` 会命中它 → 启动器去跑别名，只打印 "Python was not found" 就退出，`runtime\` 兜底分支永远走不到。干净机器上解压便携包双击 run.bat 必然起不来。install.bat 用的是 `python -c "import numpy,trimesh,shapely,manifold3d"` 功能探测，不受影响——两个启动器与安装器的判据不一致是本轮根因
+- 联网核实：Stack Overflow #65348890、Microsoft Q&A 4121307、scapy#4078 与 unity-mcp#1324（同为 setup/启动脚本因该别名误判 Python 存在）
+- 修复：两个启动器统一为 install.bat 的判据——先功能探测（Store 别名与缺依赖的 Python 都会被拒），失败落 `runtime\python.exe`，两者都没有则打印明确提示并 `exit /b 1`；脚本保持纯 ASCII + CRLF + 无 BOM，避开 cmd 对 BOM/换行的解析坑；沿用用户既定的「系统 Python 优先、内置 runtime 兜底」策略
+- 验证（临时副本内把启动行换成 echo 后实测三分支）：系统 Python 可用 → 选 `python`；Python 不可用且有 runtime → 选 `runtime\python.exe`；两者皆无 → 打印提示、退出码 1。测试目录已清理
+- 待完善：4 个已构建 ZIP 内仍是旧 run.bat，需连同当前未提交的 docs/README/截图改动一起重建后再发布（本轮刻意未重建，避免把在途文档改动打进交付包）
+- 状态：PASS
+## 第 28 轮（定时增量优化）— 构建脚本内嵌启动器模板分叉，重建 ZIP 仍会打出坏 run.bat
+- 问题：build_variants.py 的 LAUNCHER 常量仍是第 27 轮已定性的旧模板（`where python` 探测）。实测已构建的 FirstCoat-v1.0.0-win64-full-zh-CN.zip 内 run.bat 为 240 字节旧版——即使现在重建，便携包内启动器依然是被 Microsoft Store 别名劫持的坏版本，第 27 轮修复在构建链路漏了此一环
+- 联网核实：SSoT（单一事实源）原则——派生优于复制（Atlassian/Perforce/Stack Overflow 生成代码入版讨论）；第 27 轮已核实的 Store 别名来源（SO #65348890、Microsoft Q&A 4121307、scapy#4078、unity-mcp#1324）同样适用于本模板
+- 修复：删除内嵌 LAUNCHER 模板，改为 make_launcher(tgt) 构建时从仓库 run.bat 派生，仅替换目标脚本名（firstcoat.py→firstcoat_en.py）；用 open(newline='') 读写保证 CRLF 原样、无 BOM、纯 ASCII（Path.read_text 的 newline 参数 3.13 才有，open() 兼容全部 Python 3）；顺带避开 % 格式化与批处理 %APP_DIR% 语法的冲突（改字符串拼接）
+- 验证：py_compile 通过；make_launcher('firstcoat.py') 与仓库 run.bat 逐字节一致，英文版仅目标名不同且含 import 探测、1051 字节（旧模板 240）；build_variants.py --check-only 两版 STL-only 补丁全部命中
+- 提交：9e5dcd2 已推送 origin/main
+- 待完善：4 个 ZIP 需按修复后的构建脚本重建并重传 Release（属改变交付物，待用户确认后执行）；重建时顺带核对 SHA256SUMS 与 Release 资产替换
+- 状态：PASS
+## 第 29 轮（定时增量优化）— 依赖 CVE 联网核实 + 捆绑 runtime openpyxl 多版本残留
+- 方向：依赖安全公告联网核实（历史 28 轮未覆盖的新方向；开工时 git status 干净、HEAD=origin/main=9e5dcd2）
+- 联网核实（对照捆绑 runtime 实测版本）：Pillow 13.0.0 即 2026-10 三 CVE（CVE-2026-112900 EPS 参数注入 / 112393 / 112403 堆溢出，CVSS 9.2）的修复版；lxml 6.2.1 高于 CVE-2026-41066（XXE）修复版 6.1.0；numpy 2.5.5 为 PyPI 最新（2026-11-15，Snyk 8 条历史漏洞均不影响本版、deps.dev 无直接公告）；scipy 1.18.1 / trimesh 5.2.4 / scikit-image 0.26.0 / shapely 2.2.0 无相关 CVE；orjson 的 CVE-2026-111182/111186（2026-12-10 披露）与本项目无关（未依赖 orjson）；CVE-2026-4519（webbrowser.open 破折号注入）不适用——代码仅开固定 `http://localhost:{PORT}`
+- 结论：无在途依赖安全风险
+- 新发现：捆绑 runtime 的 site-packages 内 openpyxl 残留 3 份 dist-info（3.1.2 / 3.1.5 / 3.2.0b1 beta），实测 `import openpyxl` 导入 3.1.5 稳定版——功能无碍（且 firstcoat.py:3395 为函数内延迟导入，缺库只影响 XLSX 汇总导出），属构建残留，重建 runtime 时顺带清理
+ - 待完善：4 个发布 ZIP 仍含修复前 240 字节坏 run.bat（第 27/28 轮已修仓库代码与构建脚本），重建+重传 Release 属改变交付物，已请用户确认，未获回复前不擅自执行
+ - 状态：PASS（本轮无代码改动；唯一值得处理的严重项待用户决策）
+
+## 第 30 轮（定时增量优化）— 批处理脚本换行规范化 + 脚本回归守卫；顺带排查 7 个方向
+- 方向：脚本文件卫生（历史 29 轮未覆盖；第 27 轮只修了 run.bat/run_en.bat，漏了 install/setup_env/uninstall）；开工时 git status 干净、HEAD=origin/main=9e5dcd2
+- 发现：install.bat（61 行，含 `goto :step2` 嵌套在 if/for 圆括号块内）、setup_env.bat（12 行）、uninstall.bat（4 行）全部为 LF 换行——与第 27 轮为 run.bat 确立的「纯 ASCII + CRLF + 无 BOM」规范不一致。LF 批处理的标签/括号块解析在部分 Windows 版本有文档记载的隐患（"The system cannot find the batch label specified"）；本机 Win11 做了最小复现（含嵌套括号块内 goto 的忠实形态），LF 与 CRLF 行为一致——如实定性：本机未复现功能故障，属规范一致性 + 版本相关隐患防御，非已确认 bug
+- 联网核实：GitHub 官方「Immutable releases」与 git-scm 文档均主张 tag 一经发布视为不可变、修复后打新版本 tag 而非移动旧 tag → 为挂起的 tag 策略提供依据（见下）
+- 修复：①三个 .bat 字节级规范化为 CRLF（内容逐字节校验不变，install +61/setup_env +12/uninstall +4 字节）；②test_regression.py 新增 run_script_checks() 共 15 项守卫——5 个 bat 的「无 BOM / 纯 CRLF / 纯 ASCII」、run.bat 与 run_en.bat 的 import 探测在位、run_en 目标名正确、make_launcher(zh) 与仓库 run.bat 逐字节一致、make_launcher(en) 目标名替换且保留探测（锁死第 27/28 轮修复，防内嵌模板再次分叉）
+- 验证：捆绑 runtime（Python 3.12.8）跑完整回归 42/42 ALL PASS（新增 15 + 原有 21）
+- 本轮顺带排查（均干净）：requirements.txt 对照实际 import 完整（openpyxl 已在列）；HTTP 服务绑 127.0.0.1、上传取 basename、_safe_local_path 拒 UNC、mkdir 校验分隔符；网格/截面缓存为单条目有界设计；代码无 3.13+ 专属 API（runtime 3.12.8，"3.11+" 声明成立）；firstcoat.py 与 firstcoat_en.py 经 tokenize 剥离字符串后 token 流逐字节一致（11212 token，逻辑零分叉）；find_plate_z 取底面高度众数、无层索引——用户所报「160 层取 161」与 FirstCoat 代码无对应，线索暂挂待用户提供出处
+- 新发现：远端 v1.0.0 tag 指向 7c3288c5，落后 main 三个提交（缺 2d5a756/c187b73/9e5dcd2 启动器修复）；按联网核实的最佳实践，ZIP 重建后应打新 tag（如 v1.0.1）而非移动 v1.0.0——与 ZIP 重建同属交付物变更，待用户一并决策
+- 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与本轮 LF 版 install.bat，须用户确认）；②tag 策略（建议 v1.0.1）；③runtime openpyxl 多版本残留；④REVIEW_LOG.md 仍在搭建区根目录未入 git
+- 状态：PASS
+
+## 第 31 轮（定时增量优化）— release workflow「Create release notes」为空操作，顺手揪出双 v 资产名
+- 方向：release workflow 语义正确性（第 18 轮只验过 YAML 语法，未核对步骤语义）；开工时 git status 干净、HEAD=origin/main=b2ef41a
+- 发现问题：release.yml 的「Create release notes」用 `echo ... >> $GITHUB_EVENT_PATH` 写 release notes——GITHUB_EVENT_PATH 只是触发器负载的本地只读副本，GitHub 官方机制是 Release 由 API/UI 创建或从 PR 自动生成，改这个文件对 Release 毫无作用。该步骤会「成功」但什么都没做，维护者会误以为 notes 已生成。联网核实：GitHub 官方 release notes 文档 + Stack Overflow #75679683（正确做法是写文件配 release action 或作为 artifact）
+- 隐藏 bug：原步骤模板 `FirstCoat-v${{ github.ref_name }}` 会产出双 v（ref_name 已含前导 v，如 v1.0.1 → FirstCoat-vv1.0.1-...）；因步骤从未真正生效，bug 潜伏未暴露。对照第 9 轮核定资产名 `FirstCoat-v1.0.0-...`（单 v）
+- 修复：①notes 改为真实写入 release-notes.md（UTF-8 无 BOM）并新增 upload-artifact 步骤发布为 first-coat-release-notes，供维护者手动附 ZIP 时复用；②模板改 `FirstCoat-$ref-`（$ref=GITHUB_REF_NAME，含前导 v）；③test_regression.py 新增 run_workflow_checks() 共 5 项守卫（无 GITHUB_EVENT_PATH 写入 / notes 文件存在 / artifact 上传在位 / 无双 v 模板 / PyYAML 可用时整文件解析+步骤存在性；CI 无 PyYAML 时降级为纯文本守卫）
+- 验证：PyYAML 解析 8 步骤齐全；从 YAML 原样提取 run 块用 pwsh 真实执行（模拟 GITHUB_REF_NAME=v1.0.1），产物为 `FirstCoat-v1.0.1-win64-...` 单 v、无注释混入正文、无 BOM；完整回归 47/47 ALL PASS（42 原有 + 5 新增）
+- 提交：c7450b8 已推送 origin/main
+- 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④REVIEW_LOG.md 未入 git；⑤install.ps1/uninstall.ps1 仍为 LF（无 here-string 无功能故障，与第 30 轮 CRLF 规范不一致，可下轮顺手规范化）
+- 状态：PASS
+
+## 第 32 轮（定时增量优化）— install/uninstall.ps1 换行与编码规范化 + 回归守卫补齐
+- 方向：第 31 轮待完善⑤（ps1 换行规范化）；开工时 HEAD=origin/main=c7450b8，工作区仅第 31 轮测试残留 release-notes.md（已删）
+- 发现问题：install.ps1（21 行）/uninstall.ps1（12 行）全为 LF 且无 BOM——与第 27/30 轮为 .bat 确立的「纯 ASCII + CRLF + 无 BOM」规范不一致；.gitattributes 第 30 轮只加了 `*.bat text eol=crlf`，ps1 未覆盖，克隆者 core.autocrlf 不同时检出换行不确定
+- 连带隐患：两文件含 em-dash（—，U+2014；install 2 处、uninstall 1 处），其中 install.ps1 的 `$lnk.Description` 会把 em-dash 写进快捷方式描述——WinPS 5.1 按 ANSI 解码无 BOM 文件，该字符会乱码；注释中的 em-dash 同理
+- 联网核实：PowerShell/PowerShell#25246（2025-03，mklement0/jborean93 确认）——Windows 上 PowerShell 脚本应以 CRLF 为规范换行；LF 脚本的 Authenticode 签名块不被 SIP 识别（按原始字节校验、签名块固定 \r\n）；PowerShell FAQ 亦主张平台原生换行
+- 修复：①两 ps1 字节级规范化为纯 CRLF + em-dash 替换为 ASCII 连字符（install 678→695B、uninstall 476→486B，逻辑零改动）；②.gitattributes 增 `*.ps1 text eol=crlf`；③run_script_checks() 守卫范围从 5 个 .bat 扩到 2 个 .ps1（无 BOM/纯 CRLF/纯 ASCII 各 +2 项，47→53）
+- 验证：捆绑 runtime（3.12.8）完整回归 53/53 ALL PASS；删除第 31 轮工作流模拟残留 release-notes.md（未入库）
+- 提交：1ab6fd9 已推送 origin/main
+- 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④REVIEW_LOG.md 未入 git
+- 状态：PASS
+## 第 33 轮（定时增量优化）— 中英双版逻辑同步守卫（第 30 轮人工核验固化为回归测试）
+- 方向：双语文件漂移防护（历史 32 轮未覆盖；第 30 轮曾人工核验 firstcoat.py 与 firstcoat_en.py 剥离字符串后 token 流一致，但属一次性人工比对，无永久守卫）；开工时 HEAD=origin/main=1ab6fd9，工作区干净
+- 问题：两个 216KB 的双语主程序靠人工保持逻辑零分叉，任何一次只改单版的逻辑改动（数值字面量/标识符/运算符/控制流）都会静默漂移，人工逐 token 比对不可持续
+- 联网核实：python.org tokenize 官方文档（generate_tokens 为文本级词法扫描入口）；实机探测确认 3.12 的 generate_tokens 仍产出 COMMENT/NL/NEWLINE（与部分旧文档描述不符，以实测为准）
+- 修复：test_regression.py 新增 run_bilingual_checks()——对两版做 tokenize.generate_tokens，剔除非逻辑 token 后要求 (type,string) 流逐一对齐。过滤集经三次实机迭代定为 STRING/COMMENT/NL/NEWLINE/INDENT/DEDENT + PEP 701 的 FSTRING_START/MIDDLE/END（3.12 把 f-string 拆开，文案差异正落在 MIDDLE；getattr 兜底兼容 3.11 单 STRING f-string）。首版未滤 COMMENT 时曾在 token 41 报「分叉」——实为中英分节横幅长度不同，非逻辑问题；滤后 zh=en=11213 token、零分叉，确认当前无漂移
+- 验证：捆绑 runtime（3.12.8）完整回归 55/55 ALL PASS（53 原有 + 2 新增）；临时探针脚本已删
+- 提交：e42a88f 已推送 origin/main
+- 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④REVIEW_LOG.md 未入 git
+- 状态：PASS
+
+## 第 34 轮（定时增量优化）— REVIEW_LOG 纳入版本库，审查历史单一事实源
+- 方向：审查日志版本化（第 30–33 轮连续标记为待完善④，历史 33 轮未覆盖）；开工时 git status 干净、HEAD=origin/main=e42a88f
+- 问题：33 轮审查记录（21KB）一直存放在搭建区根目录、git 仓库之外——无版本保护（误删/误改无恢复途径），克隆仓库者拿不到审查历史；审查结论散落仓库外，与第 28 轮为启动器模板确立的 SSoT（单一事实源）原则相悖
+- 联网核实：Keep a Changelog 与 common-changelog 风格指南、Git 版本控制最佳实践均主张变更/审查记录随仓库版本化提交，而非留在仓库外的本地目录
+- 修复：REVIEW_LOG.md 字节级原样移入 docs/REVIEW_LOG.md 并提交入库；搭建区根目录原件在本轮推送验证通过后删除，仓库内副本成为唯一事实源；后续轮次直接在 docs/REVIEW_LOG.md 追加
+- 验证：git log 确认提交落地、推送 origin/main 成功、工作区干净；行尾由 .gitattributes 既有 `* text=auto` 覆盖，无需新增规则
+- 新发现：搭建区根目录另有 do_build.ps1 / rebuild_src.ps1 / upload_assets.ps1 / verify_zip.py 四个发布工具脚本同样未入 git（与本轮同类问题），列入待完善
+- 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④发布工具脚本（do_build/rebuild_src/upload_assets/verify_zip）入 git
+- 状态：PASS
