@@ -1063,6 +1063,15 @@ def run_workflow_checks():
     # 出现在本注释（第 79 轮教训）。
     check('source zip written through shared filter',
           'for p in iter_source_files():' in bv)
+    # 第 96 轮：同一个排除口径在本仓有两份实现——build_variants 的模块级集合与
+    # rebuild_src.ps1 内嵌 here-string 里的私有副本。副本没有跟上第 95 轮加入的
+    # dist_archive，今天跑它会归档目录里的四只便携包（≈396 MB）写进源码包。①的锚点
+    # 只保证 main 不旁路，管不到另一个入口，故此处再钉一遍：辅助入口必须调用共享过滤
+    # 函数，且不得自带排除集合。锚点串同样不出现在 rebuild_src.ps1 的注释里。
+    _rs = open(os.path.join(ROOT, 'scripts', 'rebuild_src.ps1'), 'r',
+               encoding='utf-8').read()
+    check('rebuild_src.ps1 reuses the shared source filter',
+          'bv.iter_source_files(ROOT)' in _rs and 'skip_parts' not in _rs)
     if _tracked is not None:
         _stray = [f for f in _listed(ROOT) if f not in _tracked]
         check('source zip ships only git-tracked files', not _stray,

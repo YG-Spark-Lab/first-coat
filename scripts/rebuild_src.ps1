@@ -12,21 +12,23 @@ if (-not $Runtime) {
     throw 'Runtime not specified: pass -Runtime or set $env:FIRSTCOAT_RUNTIME'
 }
 $code = @'
-import zipfile, hashlib, pathlib, os
+import zipfile, hashlib, pathlib, os, sys
 ROOT = pathlib.Path(os.environ['FIRSTCOAT_ROOT'])
 DIST = ROOT / 'dist'
 VERSION = os.environ.get('FIRSTCOAT_VERSION', '1.0.1')
 src_zip = DIST / ('first-coat-v%s-source.zip' % VERSION)
 if src_zip.exists():
     src_zip.unlink()
-skip_parts = {'runtime', 'dist', '__pycache__', '.git', '_generated'}
-skip_names = {'firstcoat_settings.json', 'firstcoat_en_settings.json',
-              'banner_raw.png', 'favicon_b64.txt'}
+# Round 96: delegate enumeration to build_variants.iter_source_files instead of
+# repeating the exclusion sets here. The private copy had drifted: it lacked the
+# dist_archive entry added in round 95, so running this script today would have
+# written the archived v1.0.0/v1.0.1 portable ZIPs (~396 MB) into the source zip.
+# One filter, one truth - the same anchor as the round-90 anti-bypass guard.
+sys.path.insert(0, str(ROOT))
+import build_variants as bv
 with zipfile.ZipFile(src_zip, 'w', zipfile.ZIP_DEFLATED) as z:
-    for p in sorted(ROOT.rglob('*')):
-        if (p.is_file() and p.name not in skip_names
-                and not any(s in p.parts for s in skip_parts)):
-            z.write(p, pathlib.Path('first-coat') / p.relative_to(ROOT))
+    for p in bv.iter_source_files(ROOT):
+        z.write(p, pathlib.Path('first-coat') / p.relative_to(ROOT))
 print('source zip rebuilt:', src_zip.stat().st_size / 1e6, 'MB')
 
 def sha256_file(p):
