@@ -701,3 +701,17 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传+tag 用户已明确留到下次再做且旧版本资产只增不删，本轮改动不进便携 ZIP；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；verify_zip.py 硬编码 v1.0.0 三处与 rebuild_src.ps1 的 -Version 默认值同属版本升级时须同步的点；build_variants.py/rebuild_src.ps1 的 SHA256SUMS 与 upload_assets.ps1 默认资产集 glob dist/ 全部 *.zip，升级日须先清空 dist/ 否则混入旧版条目（第 82 轮已述）；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②新发现并入版本升级项：build_variants.py 源码包过滤用绝对路径 p.parts 匹配 skip_parts，若 checkout 路径祖先行恰好含 dist/runtime/_generated/__pycache__/.git 之一，源码 zip 会静默漏收全部文件，应改用 relative_to(ROOT).parts（潜在健壮性问题，不改变当前任何构建结果，可择轮修）；③upload-artifact 社区已有 v7，本仓 @v6 是否升级待 dependabot 提案或用户决策；④内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；⑤本轮改动进 .github/workflows/release.yml 与 tests/，不进四个便携 ZIP，随下次源码包重建自然带上
 - 状态：PASS
+
+## 第 86 轮（定时增量优化）— 源码包过滤按磁盘整条路径分量判断，检出目录落在同名祖先前缀下会静默打出空源码包
+- 方向：第 85 轮待完善②（已获用户授权由我直接处理的排队项）；开工时 HEAD=origin/main=09853ae，工作区干净
+- 发现问题：build_variants.py 的源码包用 `any(s in p.parts for s in skip_parts)` 判断排除，而 `p` 来自 `ROOT.rglob('*')`，是磁盘上的绝对路径，`p.parts` 因此包含仓库根**之外**的祖先前缀。只要检出路径的任一祖先前缀恰好叫 runtime / dist / _generated / __pycache__ / .git（例：`D:\dist\proj\`、或某些 CI 缓存目录布局），该条件对每个文件都成立，源码 zip 会被静默打成空包——zipfile 不报错，upload-artifact 的 if-no-files-found 也不触发（它只在全部路径零匹配时才报警，第 85 轮已记同一口径），维护者要等下载者解压才发现交付物是空的
+- 联网核实：本轮为纯本地路径语义修复，无新增外部规范；沿用第 85 轮已核实的 upload-artifact 部分缺失静默口径（actions/upload-artifact #110 / #232）
+- 修复：①`skip_parts` / `skip_names` 提到模块级作为单一事实源；②过滤逻辑抽为 `iter_source_files(root=None)`，改按 `p.relative_to(base).parts` 只比较仓库根之下的分量；③main() 的源码包写入改用该函数，本仓行为等价；④test_regression.py 新增 3 项守卫（152→155）：源码锚点（相对分量写法在场 + 旧的整条路径分量写法离场）与两条行为实证
+- 验证（双环境各 155/155 ALL PASS：系统 Python 3.12.2 与捆绑 runtime 3.12.8）：
+  - 行为等价：本仓实测新旧两种判据得到同一份 67 文件清单
+  - 测试确有杀伤力：构造 `<tmp>/dist/runtime/checkout/` 这棵祖先前缀含两个排除名的临时树，旧判据返回 0 文件（空包当场复现），新判据返回全部 2 文件
+  - 修复未过头：仓库根内部的 dist/ 子目录与 firstcoat_settings.json 仍被正确剔除
+  - 篡改实证：把判断改回整条路径分量 → 恰好 3 项 FAIL、退出码 1；按字节备份还原并核对 SHA256=5eaf908d24a80a8b…，复跑 155/155 全绿
+- 用户本轮决策（记入长期口径）：①分类为「版本优化」但按标准实践走 **v1.0.1** 补丁版，v1.0.0 tag 与 Release 不移动；②v1.0.0 中会导致新用户反复报错的 4 个便携 ZIP 与 SHA256SUMS.txt 拟删除更换（本地留档可复原，实际删除前仍需用户当场点头），first-coat-v1.0.0-source.zip 无致命缺陷故保留；③STL-only 沿用现有 `FirstCoat-vX-win64-STL-only-{zh-CN|en-US}` 标识，不另立版本号；④捆绑 runtime 3.12.8→3.12.16 与 openpyxl 残留清理归入维护、并入 v1.0.1；⑤upload-artifact 保持 @v6，下次版本升级时由我提醒再评估 v7；⑥内嵌 JS 双语结构守卫走零依赖方案 B（误报压不住即退回现状并如实说明）；⑦引入 PSScriptAnalyzer 但只跑正确性规则子集
+- 待完善：①历史遗留项按上述决策收敛为——v1.0.1 重建与发布（含 runtime 升级、openpyxl 清理、归档 dist/、README 8 个下载链接与 verify_zip/rebuild_src 版本口径同步）、CI 首跑目检（待用户授权登录那一下）、gho_ token（用户已自行处理）；②160/161 层「灰色」问题定性为控屏操作失误（Cura 层滑块越过总层数导致视口空层），非本仓缺陷，改为落实截图 SOP 并复查已发布 Cura 图证；③本轮改动进 build_variants.py 与 tests/，不进便携 ZIP，随 v1.0.1 源码包自然带上
+- 状态：PASS

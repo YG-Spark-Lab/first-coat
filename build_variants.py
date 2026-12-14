@@ -35,6 +35,32 @@ ROOT = pathlib.Path(__file__).resolve().parent
 DIST = ROOT / 'dist'
 VERSION = '1.0.0'  # default; override per-release with --version / FIRSTCOAT_VERSION
 
+# Source-zip exclusion sets. Round 86: hoisted to module level and matched only
+# against directory components BELOW the repo root, so that a checkout placed
+# under an ancestor folder carrying one of these names still ships every file.
+skip_parts = {'runtime', 'dist', '__pycache__', '.git', '_generated'}
+skip_names = {'firstcoat_settings.json', 'firstcoat_en_settings.json',
+              'banner_raw.png', 'favicon_b64.txt'}
+
+
+def iter_source_files(root=None):
+    """Yield the repo files that belong in first-coat-v<version>-source.zip.
+
+    root defaults to this repo. Exclusion is decided on the path relative to
+    root, never on the full location on disk: the old filter looked at every
+    component of the absolute path, so a checkout whose parent folders happened
+    to be named runtime / dist / _generated / __pycache__ / .git yielded an
+    empty archive with no error (REVIEW_LOG round 85 pending item 2).
+    """
+    base = ROOT if root is None else pathlib.Path(root)
+    for p in sorted(base.rglob('*')):
+        if not p.is_file() or p.name in skip_names:
+            continue
+        rel = p.relative_to(base)
+        if any(part in skip_parts for part in rel.parts):
+            continue
+        yield p
+
 
 def resolve_version(args):
     """Release version: --version flag > FIRSTCOAT_VERSION env > VERSION default.
@@ -203,14 +229,9 @@ def main():
 
     # source zip (repo snapshot without runtime/dist/generated models/local state)
     src_zip = DIST / ('first-coat-v%s-source.zip' % version)
-    skip_parts = {'runtime', 'dist', '__pycache__', '.git', '_generated'}
-    skip_names = {'firstcoat_settings.json', 'firstcoat_en_settings.json',
-                  'banner_raw.png', 'favicon_b64.txt'}
     with zipfile.ZipFile(src_zip, 'w', zipfile.ZIP_DEFLATED) as z:
-        for p in sorted(ROOT.rglob('*')):
-            if (p.is_file() and p.name not in skip_names
-                    and not any(s in p.parts for s in skip_parts)):
-                z.write(p, pathlib.Path('first-coat') / p.relative_to(ROOT))
+        for p in iter_source_files():
+            z.write(p, pathlib.Path('first-coat') / p.relative_to(ROOT))
     built.append(src_zip)
 
     with open(DIST / 'SHA256SUMS.txt', 'w') as f:

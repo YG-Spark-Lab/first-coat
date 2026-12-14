@@ -502,6 +502,40 @@ def run_workflow_checks():
                    and f not in skip_names and f not in listed]
         check('release.yml source artifact lists every root-level source file',
               not missing, 'missing: %r' % missing)
+    # 第 86 轮：源码包排除判断曾按磁盘上的整条路径分量比对，检出目录若恰好
+    # 落在某个与排除项同名的祖先前缀之下，源码包会被打成空包且毫无报错
+    # （第 85 轮待完善②）。已改为只看仓库根之下的相对分量，并把过滤逻辑抽成
+    # 可单独调用的函数。守卫一为源码锚点：排除判断须读相对分量，且旧的整条
+    # 路径分量写法不得残留。锚点取语句形态，本注释不含锚点串（第 79 轮教训）。
+    check('build_variants source filter decides on relative components',
+          'part in skip_parts for part in rel' in bv and 'in p.parts' not in bv)
+    # 守卫二为行为实证：造一棵祖先前缀就叫 dist 的临时树，断言全部文件仍入选
+    # ——旧实现在此必然返回空集；再断言仓库根内部的排除目录与排除文件名仍然
+    # 生效，防止修复过头把该排的东西放进包。
+    import build_variants
+
+    def _listed(root):
+        return sorted(os.path.relpath(str(p), root).replace('\\', '/')
+                      for p in build_variants.iter_source_files(root))
+
+    _tmp = tempfile.mkdtemp(prefix='fc_srcfilter_')
+    try:
+        _repo = os.path.join(_tmp, 'dist', 'checkout')
+        os.makedirs(os.path.join(_repo, 'sub'))
+        for _rel in ('a.py', os.path.join('sub', 'b.py')):
+            with open(os.path.join(_repo, _rel), 'w') as _f:
+                _f.write('x')
+        check('source filter keeps every file when an ancestor folder is named dist',
+              _listed(_repo) == ['a.py', 'sub/b.py'], repr(_listed(_repo)))
+        os.makedirs(os.path.join(_repo, 'dist'))
+        with open(os.path.join(_repo, 'dist', 'c.txt'), 'w') as _f:
+            _f.write('x')
+        with open(os.path.join(_repo, 'firstcoat_settings.json'), 'w') as _f:
+            _f.write('{}')
+        check('source filter still drops in-repo excluded dir and excluded names',
+              _listed(_repo) == ['a.py', 'sub/b.py'], repr(_listed(_repo)))
+    finally:
+        shutil.rmtree(_tmp, ignore_errors=True)
     # 第 46 轮：Python 版本声明必须同源。requirements.txt 声明 tested floor
     # （Runtime tested with: Python 3.11+），两个 workflow 实际测试 3.11，但
     # README 双版曾写「Python 3.10+」——承诺了一个从未被测试的版本，用户按
