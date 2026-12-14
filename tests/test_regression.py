@@ -439,6 +439,24 @@ def run_workflow_checks():
           and fc_en.count('esc(meta)') == 2
           and fc_en.count('esc(c)') == 1
           and fc_en.count('esc(matLabel)') == 1)
+    # 第 66 轮：loadCfg() 曾零异常处理——fetch 失败/响应非 JSON/d.config 缺失时
+    # 抛未捕获异常；config 的 mode 值与单选框不匹配时 querySelector 返回 null，
+    # 直接 .checked 抛 TypeError，其后的全部设置静默不生效。修复：整函数
+    # try/catch + r.ok 检查 + 空 config 守卫 + mode 单选框空值守卫，失败时
+    # toast 明示「使用界面默认值」而非静默。HTML_PAGE 是原始字符串，token
+    # 守卫看不到内嵌 JS——故中英两版各自锚定（101→103 项）。
+    check('loadCfg failure handled with visible fallback (zh)',
+          fc.count("if (!r.ok) throw new Error('HTTP ' + r.status);") == 1
+          and fc.count("if (!c) throw new Error('empty config');") == 1
+          and fc.count('const modeRadio =') == 1
+          and fc.count('if (modeRadio) modeRadio.checked = true;') == 1
+          and fc.count("toast('设置加载失败，使用界面默认值', 'err');") == 1)
+    check('loadCfg failure handled mirrored in en version',
+          fc_en.count("if (!r.ok) throw new Error('HTTP ' + r.status);") == 1
+          and fc_en.count("if (!c) throw new Error('empty config');") == 1
+          and fc_en.count('const modeRadio =') == 1
+          and fc_en.count('if (modeRadio) modeRadio.checked = true;') == 1
+          and fc_en.count("toast('Settings failed to load; using interface defaults', 'err');") == 1)
     try:
         import yaml
     except ImportError:

@@ -2319,29 +2319,38 @@ function getCfg() {
 }
 
 async function loadCfg() {
-    const r = await fetch('/api/config');
-    const d = await r.json();
-    const c = d.config;
-    document.getElementById('thickness').value = c.thickness;
-    document.getElementById('outward').value = c.outward;
-    document.querySelector(`input[name=mode][value="${c.mode}"]`).checked = true;
-    document.getElementById('fill_holes').checked = c.fill_holes;
-    document.getElementById('boolean_union').checked = c.boolean_union;
-    document.getElementById('add_film').checked = c.add_film !== false;
-    document.getElementById('add_film').dispatchEvent(new Event('change'));
-    document.getElementById('memory').checked = c.memory;
-    document.getElementById('auto_open').checked = c.auto_open;
-    // orientation 现在从文件列表读取，不再全局设置
-    if (c.output_fmt) document.getElementById('outfmt').value = c.output_fmt;
-    if (c.material) document.getElementById('material_sel').value = c.material;
-    document.getElementById('custom_density_wrap').style.display = document.getElementById('material_sel').value === 'CUSTOM' ? 'inline-flex' : 'none';
-    if (c.skip_small > 0) { document.getElementById('skip_small_en').checked = true; document.getElementById('skip_small').value = c.skip_small; }
-    if (c.skip_large > 0) { document.getElementById('skip_large_en').checked = true; document.getElementById('skip_large').value = c.skip_large; }
-    if (c.output_dir) document.getElementById('outdir').value = c.output_dir;
-    if (c.out_name_fmt) document.getElementById('outname_fmt').value = c.out_name_fmt;
-    if (c.bed_w) document.getElementById('bed_w').value = c.bed_w;
-    if (c.bed_d) document.getElementById('bed_d').value = c.bed_d;
-    toggleFillHoles();
+    // 第 66 轮：整函数兜底——fetch 失败/非 JSON/config 缺失/mode 无匹配单选框时
+    // 明示「使用界面默认值」，不再静默失效或抛未捕获异常
+    try {
+        const r = await fetch('/api/config');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        const c = d && d.config;
+        if (!c) throw new Error('empty config');
+        document.getElementById('thickness').value = c.thickness;
+        document.getElementById('outward').value = c.outward;
+        const modeRadio = document.querySelector(`input[name=mode][value="${c.mode}"]`);
+        if (modeRadio) modeRadio.checked = true;
+        document.getElementById('fill_holes').checked = c.fill_holes;
+        document.getElementById('boolean_union').checked = c.boolean_union;
+        document.getElementById('add_film').checked = c.add_film !== false;
+        document.getElementById('add_film').dispatchEvent(new Event('change'));
+        document.getElementById('memory').checked = c.memory;
+        document.getElementById('auto_open').checked = c.auto_open;
+        // orientation 现在从文件列表读取，不再全局设置
+        if (c.output_fmt) document.getElementById('outfmt').value = c.output_fmt;
+        if (c.material) document.getElementById('material_sel').value = c.material;
+        document.getElementById('custom_density_wrap').style.display = document.getElementById('material_sel').value === 'CUSTOM' ? 'inline-flex' : 'none';
+        if (c.skip_small > 0) { document.getElementById('skip_small_en').checked = true; document.getElementById('skip_small').value = c.skip_small; }
+        if (c.skip_large > 0) { document.getElementById('skip_large_en').checked = true; document.getElementById('skip_large').value = c.skip_large; }
+        if (c.output_dir) document.getElementById('outdir').value = c.output_dir;
+        if (c.out_name_fmt) document.getElementById('outname_fmt').value = c.out_name_fmt;
+        if (c.bed_w) document.getElementById('bed_w').value = c.bed_w;
+        if (c.bed_d) document.getElementById('bed_d').value = c.bed_d;
+        toggleFillHoles();
+    } catch (e) {
+        toast('设置加载失败，使用界面默认值', 'err');
+    }
 }
 
 // ═══════════════════════════════════════════════════════════

@@ -503,3 +503,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 8 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理，本轮又改了 firstcoat.py/firstcoat_en.py；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②【本轮新增】内嵌 JS 无自动化双语同步守卫（token 守卫覆盖不到 HTML_PAGE 字符串内部），当前靠人工镜像+本轮新增的双版文本锚点，后续可考虑对提取出的 JS 做剥离文案后的结构对比守卫；③loadCfg() 无异常处理：/api/config 失败或 config 的 mode 值与单选框不匹配时，设置静默不生效且抛未捕获异常，可下轮补 try/catch 与空值兜底；④do_GET 仍未加 Origin 校验（只读且响应跨站不可读，维持第 63 轮低风险结论）；⑤本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
 - 状态：PASS
+
+## 第 66 轮（定时增量优化）— loadCfg() 零异常处理：/api/config 失败或 mode 值不匹配时设置静默不生效并抛未捕获异常
+- 方向：前端 JS 卫生遗留项（第 65 轮待完善 ③ 点名的下一轮候选；开工时 git status 干净、HEAD=origin/main=784bcde）
+- 发现问题：页面加载时 loadCfg() 拉取 /api/config 并回填全部参数，全程零异常处理，三类失败路径：①fetch 网络层失败（服务尚未就绪/端口被占时页面抢先加载）→ 未捕获 rejection，设置停在 HTML 默认值；②响应非 JSON 或 d.config 缺失 → r.json() / c.thickness 抛 TypeError；③config 的 mode 值与单选框不匹配（本地 firstcoat_settings.json 被手改、或未来新增模式而 HTML 未同步）→ querySelector 返回 null，`.checked = true` 抛 TypeError 于第 5 行，其后 fill_holes/boolean_union/add_film/memory/auto_open/输出格式/材料/跳过阈值/输出目录/文件名格式/热床尺寸共 11 项设置全部静默不生效——用户看到的是「保存的设置没记住」，控制台无任何可见提示。另注意 fetch 语义：HTTP 4xx/5xx 不会 reject，原代码连 r.ok 都不查，服务端回错误页也会照走 `d.config` 抛异常
+- 联网核实：MDN「Using Fetch」与 Window.fetch 文档口径——fetch 仅在网络错误/畸形 URL 时 reject，404/504 等错误状态码不 reject，调用方须自行检查 response.status/ok 并校验响应体结构（developer.mozilla.org Fetch_API/Using_Fetch、Window/fetch）。修复与该口径一致：r.ok 检查 + 响应形状校验 + 调用方级兜底，不引入新依赖
+- 修复：①loadCfg 整函数包 try/catch，失败时 toast('设置加载失败，使用界面默认值','err') 居中明示（type='err' 走 toast_center，4 秒自动消失），用户不再面对静默失效；②fetch 后前置 `if (!r.ok) throw` 把 HTTP 错误纳入同一兜底路径；③`d && d.config` + 空 config 守卫，畸形响应不再抛裸 TypeError；④mode 单选框改空值守卫 `if (modeRadio) modeRadio.checked = true`，值不匹配时保持 HTML 默认（hull）而非中断后续 11 项回填；⑤firstcoat.py 与 firstcoat_en.py 逐处镜像（逻辑一致，注释与 toast 文案各用各语言）；正常路径行为零变化——加载成功时每一行赋值与原代码完全相同
+- 验证：拦截能力实证——把 zh 版 toast 锚点篡为 'TAMPER' 后恰 1 项新守卫 FAIL（loadCfg failure handled with visible fallback (zh)），按行还原后恢复（沿用第 64 轮教训：不碰 git checkout）；系统 Python（3.12.2，PyYAML 6.0.4）与捆绑 runtime（3.12.8）双环境完整回归 103/103 ALL PASS（101→103，新增 2 项守卫：zh/en 各 1，锚定 r.ok 检查、empty config 守卫、modeRadio 空值守卫与 toast 文案共 5 个文本锚点）；py_compile 通过；两版内嵌 JS 提取后 node --check（v22.23.2）语法全过；三文件行尾核验纯 CRLF 无裸 LF
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 9 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理，本轮又改了 firstcoat.py/firstcoat_en.py；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 无自动化双语同步守卫的问题仍在（第 65 轮 ②），本轮 2 项新守卫继续沿用「中英各自文本锚定」的人工镜像方案；③do_GET 仍未加 Origin 校验（维持第 63 轮低风险结论）；④本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
+- 状态：PASS
