@@ -1624,7 +1624,7 @@ async function uploadPending() {
             fetchModelInfo(f);
             if (i === 0) selectFile(0);
         } catch (e) {
-            toast('上传错误: ' + e.message, 'err');
+            toast('上传错误: ' + e.message + netHint(e), 'err');
         }
     }
     if (uploaded) toast(`已上传 ${uploaded} 个文件`, 'ok');
@@ -1643,6 +1643,12 @@ async function fetchModelInfo(f) {
         // 如果当前选中的是这个文件，立即刷新显示
         if (fileQueue[selectedFileIdx] === f) displayModelInfo(f.info);
     } catch (e) {}
+}
+
+function netHint(e){
+    if (e && (e.name === 'TypeError' || /fetch|NetworkError|network/i.test(e.message || '')))
+        return ' | 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页';
+    return '';
 }
 
 let selectedFileIdx = -1;
@@ -2101,7 +2107,7 @@ async function requestPreview() {
     } catch (e) {
         if (e.name !== 'AbortError') {
             document.getElementById('section_progress').style.display = 'none';
-            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">请求失败</span>';
+            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">请求失败' + (netHint(e) ? '：本地服务可能未运行，请重新双击 run.bat 后刷新' : '') + '</span>';
         }
     }
 }
@@ -2349,7 +2355,7 @@ async function loadCfg() {
         if (c.bed_d) document.getElementById('bed_d').value = c.bed_d;
         toggleFillHoles();
     } catch (e) {
-        toast('设置加载失败，使用界面默认值', 'err');
+        toast('设置加载失败，使用界面默认值' + netHint(e), 'err');
     }
 }
 
@@ -2543,25 +2549,30 @@ async function doRun() {
     const outdir = document.getElementById('outdir').value.trim();
     if (!outdir) { toast('请指定输出目录', 'err'); return; }
     const cfg = getCfg();
-    let r;
-    if (ready.length === 1) {
-        // 单文件（含自定义参数覆盖）
-        const f = ready[0];
-        const fileCfg = effRunCfg(f);
-        if (f.orientation) fileCfg.orientation = f.orientation;
-        r = await fetch('/api/run', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ input: f.serverPath, output_dir: outdir, cfg: fileCfg })
-        });
-    } else {
-        // 批量：每个文件携带自己的参数覆盖（无则为 null 跟随全局）
-        const files = ready.map(f => ({ path: f.serverPath, orientation: f.orientation || cfg.orientation, params: f.params || null }));
-        r = await fetch('/api/run_batch', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ files, output_dir: outdir, cfg })
-        });
+    let r, d;
+    try {
+        if (ready.length === 1) {
+            // 单文件（含自定义参数覆盖）
+            const f = ready[0];
+            const fileCfg = effRunCfg(f);
+            if (f.orientation) fileCfg.orientation = f.orientation;
+            r = await fetch('/api/run', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ input: f.serverPath, output_dir: outdir, cfg: fileCfg })
+            });
+        } else {
+            // 批量：每个文件携带自己的参数覆盖（无则为 null 跟随全局）
+            const files = ready.map(f => ({ path: f.serverPath, orientation: f.orientation || cfg.orientation, params: f.params || null }));
+            r = await fetch('/api/run_batch', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ files, output_dir: outdir, cfg })
+            });
+        }
+        d = await r.json();
+    } catch (e) {
+        toast('无法提交任务: ' + e.message + netHint(e), 'err');
+        return;
     }
-    const d = await r.json();
     if (d.error) { toast('错误: ' + d.error, 'err'); return; }
     _wasBusy = true;  // 标记进行中：即使生成快于轮询间隔，结束时也能弹出结果通知
     setBusy(true);
@@ -2767,7 +2778,7 @@ async function fmGo(path) {
         document.getElementById('fm_selected_hint').textContent = '';
         fmRenderCrumbs(d.path);
         fmRenderDirs(d);
-    } catch (e) { toast('目录读取失败：' + e, 'err'); }
+    } catch (e) { toast('目录读取失败：' + e + netHint(e), 'err'); }
 }
 function fmRefresh() { if (_fmCurrent) fmGo(_fmCurrent); }
 function fmUp() { if (_fmParent) fmGo(_fmParent); }
@@ -2795,7 +2806,7 @@ async function fmMkdir() {
         const d = await r.json();
         if (!d.ok) { toast(d.error || '创建失败', 'err'); return; }
         fmRefresh();
-    } catch (e) { toast('创建失败：' + e, 'err'); }
+    } catch (e) { toast('创建失败：' + e + netHint(e), 'err'); }
 }
 
 function fmConfirm() {

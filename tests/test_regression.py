@@ -364,6 +364,13 @@ def run_workflow_checks():
           'checkout@v4' not in rel_uses and 'setup-python@v5' not in rel_uses
           and 'upload-artifact@v4' not in rel_uses
           and 'upload-artifact@v5' not in rel_uses)
+    # 第 96 轮：2026-12-15 用户拍板把 upload-artifact 由 v6 升到 v7（v7 无破坏性
+    # 上传变更，actions/upload-artifact issue #776；两步 inputs 均未改）。守卫
+    # 钉死「恰好两处 v7」并禁止回退 v4/v5/v6：日后有人按「能用就别动」把 uses
+    # 改回旧主版本时，这里必须响，而不是静默降级。
+    check('release.yml pins upload-artifact v7 on both steps',
+          rel_uses.count('upload-artifact@v7') == 2
+          and 'upload-artifact@v6' not in rel_uses)
     # 第 42 轮：两个 workflow 均须声明 job 级 timeout-minutes。缺省 360 分钟
     # （docs.github.com workflow-syntax-for-github-actions），挂起任务会占住
     # runner 与账单分钟数长达 6 小时。按行匹配，防回退到无超时状态。
@@ -889,13 +896,25 @@ def run_workflow_checks():
           and fc.count("if (!c) throw new Error('empty config');") == 1
           and fc.count('const modeRadio =') == 1
           and fc.count('if (modeRadio) modeRadio.checked = true;') == 1
-          and fc.count("toast('设置加载失败，使用界面默认值', 'err');") == 1)
+          and fc.count("toast('设置加载失败，使用界面默认值' + netHint(e), 'err');") == 1)
     check('loadCfg failure handled mirrored in en version',
           fc_en.count("if (!r.ok) throw new Error('HTTP ' + r.status);") == 1
           and fc_en.count("if (!c) throw new Error('empty config');") == 1
           and fc_en.count('const modeRadio =') == 1
           and fc_en.count('if (modeRadio) modeRadio.checked = true;') == 1
-          and fc_en.count("toast('Settings failed to load; using interface defaults', 'err');") == 1)
+          and fc_en.count("toast('Settings failed to load; using interface defaults' + netHint(e), 'err');") == 1)
+    # 第 96 轮：「Failed to fetch / 上传错误」类提示此前只报技术词，用户看不出
+    # 根因是本地服务窗口被关。新增 netHint(e)（TypeError/网络类错误 → 追加
+    # 「重新双击 run.bat 后刷新」的可操作指引），接入上传、设置加载、目录读取、
+    # 目录创建、截面预览、任务提交六类 fetch 失败点。HTML_PAGE 是原始字符串，
+    # Python token 守卫看不到内嵌 JS，第 88 轮的 JS 结构守卫只比骨架不比文案——
+    # 故按第 66 轮同口径为中英各锚一条：helper 定义各 1、调用点各 7（含定义行）
+    # 且两版数量必须相等，防止单侧漏接或删改。
+    check('netHint helper present and mirrored zh/en',
+          fc.count('function netHint(e){') == 1
+          and fc_en.count('function netHint(e){') == 1
+          and fc.count('netHint(e)') == 7
+          and fc_en.count('netHint(e)') == 7)
     # 第 92 轮：DNS rebinding——本地服务「同源」防线的最后缺口。第 61 轮绑回环、
     # 第 63 轮比 Origin==Host，但攻击者把自有域名重解析到 127.0.0.1 后，页面与
     # 服务在同一域名+端口下真同源，Origin 与 Host 天然一致，比中自洽放行，两道

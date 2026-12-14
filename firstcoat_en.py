@@ -1693,7 +1693,7 @@ async function uploadPending() {
             fetchModelInfo(f);
             if (i === 0) selectFile(0);
         } catch (e) {
-            toast('Upload error: ' + e.message, 'err');
+            toast('Upload error: ' + e.message + netHint(e), 'err');
         }
     }
     if (uploaded) toast(`${uploaded} file(s) loaded`, 'ok');
@@ -1712,6 +1712,12 @@ async function fetchModelInfo(f) {
         // if this file is the selected one, refresh the panel right away
         if (fileQueue[selectedFileIdx] === f) displayModelInfo(f.info);
     } catch (e) {}
+}
+
+function netHint(e){
+    if (e && (e.name === 'TypeError' || /fetch|NetworkError|network/i.test(e.message || '')))
+        return ' | Cannot reach the local service: its console window may have been closed - double-click run.bat again, then refresh this page';
+    return '';
 }
 
 let selectedFileIdx = -1;
@@ -2175,7 +2181,7 @@ async function requestPreview() {
     } catch (e) {
         if (e.name !== 'AbortError') {
             document.getElementById('section_progress').style.display = 'none';
-            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">Request failed</span>';
+            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">Request failed' + (netHint(e) ? ': the local service may not be running - re-launch run.bat and refresh this page' : '') + '</span>';
         }
     }
 }
@@ -2431,7 +2437,7 @@ async function loadCfg() {
         if (c.bed_d) document.getElementById('bed_d').value = c.bed_d;
         toggleFillHoles();
     } catch (e) {
-        toast('Settings failed to load; using interface defaults', 'err');
+        toast('Settings failed to load; using interface defaults' + netHint(e), 'err');
     }
 }
 
@@ -2627,25 +2633,30 @@ async function doRun() {
     const outdir = document.getElementById('outdir').value.trim();
     if (!outdir) { toast('Set an output folder first', 'err'); return; }
     const cfg = getCfg();
-    let r;
-    if (ready.length === 1) {
-        // single file (custom overrides included)
-        const f = ready[0];
-        const fileCfg = effRunCfg(f);
-        if (f.orientation) fileCfg.orientation = f.orientation;
-        r = await fetch('/api/run', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ input: f.serverPath, output_dir: outdir, cfg: fileCfg })
-        });
-    } else {
-        // batch: every file carries its own overrides (null = follow the global settings)
-        const files = ready.map(f => ({ path: f.serverPath, orientation: f.orientation || cfg.orientation, params: f.params || null }));
-        r = await fetch('/api/run_batch', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ files, output_dir: outdir, cfg })
-        });
+    let r, d;
+    try {
+        if (ready.length === 1) {
+            // single file (custom overrides included)
+            const f = ready[0];
+            const fileCfg = effRunCfg(f);
+            if (f.orientation) fileCfg.orientation = f.orientation;
+            r = await fetch('/api/run', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ input: f.serverPath, output_dir: outdir, cfg: fileCfg })
+            });
+        } else {
+            // batch: every file carries its own overrides (null = follow the global settings)
+            const files = ready.map(f => ({ path: f.serverPath, orientation: f.orientation || cfg.orientation, params: f.params || null }));
+            r = await fetch('/api/run_batch', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ files, output_dir: outdir, cfg })
+            });
+        }
+        d = await r.json();
+    } catch (e) {
+        toast('Could not submit the job: ' + e.message + netHint(e), 'err');
+        return;
     }
-    const d = await r.json();
     if (d.error) { toast('Error: ' + d.error, 'err'); return; }
     _wasBusy = true;  // mark as running: even if it finishes within one poll interval the result is shown
     setBusy(true);
@@ -2854,7 +2865,7 @@ async function fmGo(path) {
         document.getElementById('fm_selected_hint').textContent = '';
         fmRenderCrumbs(d.path);
         fmRenderDirs(d);
-    } catch (e) { toast('Failed to read folder: ' + e, 'err'); }
+    } catch (e) { toast('Failed to read folder: ' + e + netHint(e), 'err'); }
 }
 function fmRefresh() { if (_fmCurrent) fmGo(_fmCurrent); }
 function fmUp() { if (_fmParent) fmGo(_fmParent); }
@@ -2882,7 +2893,7 @@ async function fmMkdir() {
         const d = await r.json();
         if (!d.ok) { toast(d.error || 'Could not create the folder', 'err'); return; }
         fmRefresh();
-    } catch (e) { toast('Create failed: ' + e, 'err'); }
+    } catch (e) { toast('Create failed: ' + e + netHint(e), 'err'); }
 }
 
 function fmConfirm() {

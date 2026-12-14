@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - 'v*'
+  # Manual gate rehearsal: verify action upgrades (e.g. upload-artifact v7)
+  # without cutting a release tag; gates run fully, the notes step just gets
+  # an empty GITHUB_REF_NAME which only affects the draft filenames.
+  workflow_dispatch:
 
 # Least-privilege GITHUB_TOKEN (GitHub secure-use guidance): read contents
 # for checkout/tests, write artifacts for the source package and notes.
@@ -27,6 +31,9 @@ jobs:
       # github-actions). checkout@v4 / setup-python@v5 / upload-artifact@v4
       # run on node20 and can no longer start; v5 / v6 / v6 are the first
       # majors on node24 (upload-artifact@v5 still defaulted to node20).
+      # 2026-12-15 user decision: v6 -> v7. v7 documents no breaking upload
+      # changes (actions/upload-artifact issue #776); the step inputs below
+      # are unchanged. The regression guard pins v7 and bans rolling back.
       - uses: actions/checkout@v5
 
       - uses: actions/setup-python@v6
@@ -144,7 +151,7 @@ jobs:
           }
           Write-Host "PSScriptAnalyzer OK ($($files.Count) scripts; curated correctness subset; PSUseCompatibleSyntax target 5.1)"
       - name: Source artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: first-coat-source
           # Full source snapshot mirroring build_variants.py's source-zip
@@ -241,7 +248,7 @@ jobs:
         shell: pwsh
 
       - name: Upload release notes
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: first-coat-release-notes
           path: release-notes.md
