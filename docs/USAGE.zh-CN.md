@@ -1,6 +1,6 @@
 # FirstCoat 使用说明书（中文）
 
-> FirstCoat v1.0.0 — 首层附着膜生成器
+> FirstCoat v1.0.1 — 首层附着膜生成器
 > 适用版本：本仓库中的 `firstcoat.py`（中文界面）/ `firstcoat_en.py`（英文界面）。两个版本功能完全一致，只是界面语言不同。
 
 ---

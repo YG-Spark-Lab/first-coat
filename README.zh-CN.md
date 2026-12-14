@@ -129,8 +129,8 @@
 
 | | 完整版（13 种输入格式） | STL 专用版（只收 STL） |
 |---|---|---|
-| **🇨🇳 中文** | [FirstCoat-v1.0.0-win64-full-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-full-zh-CN.zip) | [FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip) |
-| **🇺🇸 English** | [FirstCoat-v1.0.0-win64-full-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-full-en-US.zip) | [FirstCoat-v1.0.0-win64-STL-only-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-STL-only-en-US.zip) |
+| **🇨🇳 中文** | [FirstCoat-v1.0.1-win64-full-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-full-zh-CN.zip) | [FirstCoat-v1.0.1-win64-STL-only-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-STL-only-zh-CN.zip) |
+| **🇺🇸 English** | [FirstCoat-v1.0.1-win64-full-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-full-en-US.zip) | [FirstCoat-v1.0.1-win64-STL-only-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-STL-only-en-US.zip) |
 
 > 大多数人下载**完整版**即可；如果你只需要 STL → STL，**STL 专用版**更小更简单。
 

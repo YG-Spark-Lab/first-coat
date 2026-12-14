@@ -33,7 +33,7 @@ import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent
 DIST = ROOT / 'dist'
-VERSION = '1.0.0'  # default; override per-release with --version / FIRSTCOAT_VERSION
+VERSION = '1.0.1'  # default: the released baseline; still pass --version / FIRSTCOAT_VERSION per release
 
 # Source-zip exclusion sets. Round 86: hoisted to module level and matched only
 # against directory components BELOW the repo root, so that a checkout placed

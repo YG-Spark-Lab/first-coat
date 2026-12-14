@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.0.0 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.0.1 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/3MF/OBJ 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 # 支持的输入/输出格式
 # 网格格式（trimesh 直读）：STL/3MF/OBJ/PLY/GLTF/GLB + OFF/DAE/COLLADA/BINVOX

@@ -137,8 +137,8 @@ BINVOX is voxel-rebuilt, with up to half-a-voxel of inherent quantization error.
 
 | | Full edition (13 input formats) | STL-only edition |
 |---|---|---|
-| **🇺🇸 English** | [FirstCoat-v1.0.0-win64-full-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-full-en-US.zip) | [FirstCoat-v1.0.0-win64-STL-only-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-STL-only-en-US.zip) |
-| **🇨🇳 中文** | [FirstCoat-v1.0.0-win64-full-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-full-zh-CN.zip) | [FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip) |
+| **🇺🇸 English** | [FirstCoat-v1.0.1-win64-full-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-full-en-US.zip) | [FirstCoat-v1.0.1-win64-STL-only-en-US.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-STL-only-en-US.zip) |
+| **🇨🇳 中文** | [FirstCoat-v1.0.1-win64-full-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-full-zh-CN.zip) | [FirstCoat-v1.0.1-win64-STL-only-zh-CN.zip](https://github.com/YG-Spark-Lab/first-coat/releases/latest/download/FirstCoat-v1.0.1-win64-STL-only-zh-CN.zip) |
 
 > Most people want the **full edition**; if you only need STL → STL,
 > the **STL-only edition** is smaller and simpler.

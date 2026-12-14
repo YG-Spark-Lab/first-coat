@@ -4,7 +4,7 @@
 #   Defaults to $env:FIRSTCOAT_RUNTIME when -Runtime is omitted.
 param(
     [string]$Runtime = $env:FIRSTCOAT_RUNTIME,
-    [string]$Version = '1.0.0'
+    [string]$Version = '1.0.1'
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
@@ -15,7 +15,7 @@ $code = @'
 import zipfile, hashlib, pathlib, os
 ROOT = pathlib.Path(os.environ['FIRSTCOAT_ROOT'])
 DIST = ROOT / 'dist'
-VERSION = os.environ.get('FIRSTCOAT_VERSION', '1.0.0')
+VERSION = os.environ.get('FIRSTCOAT_VERSION', '1.0.1')
 src_zip = DIST / ('first-coat-v%s-source.zip' % VERSION)
 if src_zip.exists():
     src_zip.unlink()

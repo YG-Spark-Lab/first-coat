@@ -1,6 +1,6 @@
 # FirstCoat User Guide (English)
 
-> FirstCoat v1.0.0 — First-Layer Adhesion Film Generator
+> FirstCoat v1.0.1 — First-Layer Adhesion Film Generator
 > Applies to `firstcoat_en.py` (English UI) and `firstcoat.py` (Chinese UI). Both builds are feature-identical; only the interface language differs.
 
 ---

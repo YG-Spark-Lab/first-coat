@@ -8,10 +8,10 @@ DIST = os.path.normpath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), '..', 'dist'))
 
 checks = [
-    ('FirstCoat-v1.0.0-win64-full-zh-CN.zip', True, False),
-    ('FirstCoat-v1.0.0-win64-full-en-US.zip', False, False),
-    ('FirstCoat-v1.0.0-win64-STL-only-zh-CN.zip', True, True),
-    ('FirstCoat-v1.0.0-win64-STL-only-en-US.zip', False, True),
+    ('FirstCoat-v1.0.1-win64-full-zh-CN.zip', True, False),
+    ('FirstCoat-v1.0.1-win64-full-en-US.zip', False, False),
+    ('FirstCoat-v1.0.1-win64-STL-only-zh-CN.zip', True, True),
+    ('FirstCoat-v1.0.1-win64-STL-only-en-US.zip', False, True),
 ]
 
 fails = []
@@ -31,8 +31,8 @@ for name, zh, stl_only in checks:
     has_runtime = any(e.startswith(top + '/runtime/python.exe') for e in entries)
 
     print('[ZIP]', name)
-    chk(top.startswith('FirstCoat-v1.0.0-'), 'top folder: ' + top)
-    chk('VERSION = "1.0.0"' in code, 'VERSION 1.0.0')
+    chk(top.startswith('FirstCoat-v1.0.1-'), 'top folder: ' + top)
+    chk('VERSION = "1.0.1"' in code, 'VERSION 1.0.1')
     chk(has_runtime, 'runtime bundled (%d entries)' % len(entries))
     chk(top + ('/说明.txt' if zh else '/README.txt') in entries, 'one-pager present')
     chk(top + '/LICENSE' in entries, 'LICENSE present')

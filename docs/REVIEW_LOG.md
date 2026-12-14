@@ -796,3 +796,11 @@
 - 顺带：第 89 轮「若 3.4 原指质量或时长，用户提供单位后补回」口径作废——它既非质量也非时长，是文件名；今后判定「无指代残值」时须先查仓外指代面（本地工作区文件、外部工具配置 recent_files 等），不得只凭仓内检索定谳。待完善⑦（3.4 含义待回报）自本轮起从清单移除
 - 提交：随本轮提交推送 origin/main；改动仅 README 双版与 tests/，不进四个便携 ZIP，随 v1.0.1 源码包自然带上；用户已同时批准推进 v1.0.1（v1.0.1 与 v1.0.0 并存、旧产物只归档不删除），后续轮次单独记录
 - 状态：PASS
+## 第 94 轮（用户批准驱动）— v1.0.1 版本口径全量抬升 + 仓内侧单一事实源守卫：九处静态口径任何一处漏改必红
+- 方向：用户当轮指令「继续推进新版本升级及后续程序，v1.0.1 不得覆盖 v1.0.0，两者并存」。先把仓内全部版本口径统一抬到 1.0.1 并加上互对守卫；runtime 置换、ZIP 重建、tag/Release 并存发布在后续轮次记录。开工时 HEAD=origin/main=762b6b2（第 93 轮），工作区干净
+- 发现问题：发版版本除 tag 单一事实源（第 45 轮）与 do_build 透传（第 82 轮）外，仓内还有九处静态口径：应用 VERSION 常量（双语两处）、主程序 docstring 头（双语两处）、build_variants 默认值、rebuild_src 默认值（param+env 兜底两处）、verify_zip 期望资产名×4 + top 前缀 + 包内 VERSION 断言、USAGE 双版头部、README 双版共 8 条下载链接。任何一处升级漏改都无守卫——第 45 轮「tag v1.0.1 打出 v1.0.0 包」教训的仓内侧镜像
+- 修复：①九处口径 1.0.0→1.0.1 一次抬齐；②新增守卫 all in-repo version sources agree with app VERSION：以 firstcoat.py 的 VERSION 常量为锚，逐项核对 build_variants 默认值、rebuild_src 两处默认值、verify_zip 资产名集合与包内断言集合、USAGE 双版头部、README 双版 4 链接（标签+URL 同抬后取集合）、en 版 VERSION 常量——口径漂移即红，发版抬版本从「记得改九处」变成「改漏必红」
+- 验证：新守卫首跑绿；灵敏度实证——rebuild_src param 回改 1.0.0 → 恰 1 项 FAIL，字节还原 SHA256=e9b35c527b066765 后复 175/175；双环境（系统 3.12.2、捆绑 3.12.8）完整回归在 -W error::SyntaxWarning 严格模式 175/175 ALL PASS（过程中守卫自身 '\d' 非 raw 串触出 SyntaxWarning，当场修净，未入提交）；逐文件行尾/BOM 核验维持基线（README.md 纯 LF，README.zh-CN.md / firstcoat 双语 / verify_zip / rebuild_src（保留原 BOM）纯 CRLF）；compile() 通过。本轮补丁脚本两次被转义层级咬伤（load 块多写锚点行、bytes 正则转义），均被既有守卫或 compile 当场拦下——教训：测试文件内自造断言文本必须走独立 txt 源，不在补丁脚本里做三层转义
+- 提交：随本轮提交推送 origin/main；推送即触发 175 项新基线 CI（Actions 页控屏目检随后单独做）
+- 待完善：①v1.0.1 交付物链路（捆绑 runtime 置换 3.12.16、openpyxl 残留清理、dist/ v1.0.0 产物归档、重建 4 ZIP+源码包+SHA256SUMS、tag v1.0.1 与新 Release 并存发布）——用户已批准，进行中；②Release 资产上传需 GitHub token（gh CLI 未登录，凭据须用户本人授权，不代填）；③main 分支 protection 属用户决策；④内嵌 JS 语义级全等守卫需真 JS 解析器；⑤PyYAML CVE-2026-142207 无修复版，监控不变
+- 状态：PASS

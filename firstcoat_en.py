@@ -3,7 +3,7 @@
 """
 MIT License. Copyright (c) 2026 YG-Spark-Lab
 
-FirstCoat — First-Layer Adhesion Film Generator v1.0.0 (Web UI)
+FirstCoat — First-Layer Adhesion Film Generator v1.0.1 (Web UI)
 Starts a local server; the UI opens in your browser.
 
 Core feature: builds a thin adhesion film on the underside of STL/3MF/OBJ models,
@@ -42,7 +42,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 # Supported input/output formats
 # Mesh formats (read directly by trimesh): STL/3MF/OBJ/PLY/GLTF/GLB + OFF/DAE/COLLADA/BINVOX

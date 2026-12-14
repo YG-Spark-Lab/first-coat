@@ -937,6 +937,40 @@ def run_workflow_checks():
     check('README test-model line cites 3.4.stl with bbox (both locales)',
           'RobotArm mechanism assembly (3.4.stl, 176\u00d7165\u00d725mm' in fc_readme
           and 'RobotArm 机械臂组件（3.4.stl，176\u00d7165\u00d725mm' in fc_readme_zh)
+    # 第 94 轮：v1.0.1 版本口径单一事实源守卫。第 45 轮把 tag 定为发版事实源、
+    # 第 82 轮补 do_build 透传，但仓内静态口径——应用 VERSION 常量（双语）、
+    # build_variants 默认值、rebuild_src 默认值（param+env 兜底两处）、
+    # verify_zip 期望资产名与包内 VERSION 断言、USAGE 双版头部、README 双版
+    # 下载链接——此前从未互相核对：升级时任何一处漏改，README 就会链向不存在
+    # 的资产、或 verify_zip 永远验不动新包（第 45 轮错配教训的仓内侧镜像）。
+    DQ = chr(34)
+    m_vc = re.search('^VERSION = ' + DQ + '([0-9][^' + DQ + ']*)' + DQ + '$', fc, re.M)
+    ver_app = m_vc.group(1) if m_vc else None
+    m_mv = re.search("^VERSION = '([^']+)'", bv, re.M)
+    ver_mv = m_mv.group(1) if m_mv else None
+    rs_b = open(os.path.join(ROOT, 'scripts', 'rebuild_src.ps1'), 'rb').read()
+    m_rp = re.search(rb"\[string\]\$Version = '([^']+)'", rs_b)
+    m_re_ = re.search(rb"FIRSTCOAT_VERSION', '([^']+)'", rs_b)
+    vz_b = open(os.path.join(ROOT, 'scripts', 'verify_zip.py'), 'rb').read().decode('utf-8')
+    ver_vz = {m.group(1) for m in re.finditer(r'FirstCoat-v([0-9][^"-]*)-win64-', vz_b)}
+    ver_vz_code = set(re.findall('VERSION = ' + DQ + r'(\d[\d.]*)' + DQ, vz_b))
+    ver_usage = set()
+    for u in ('docs/USAGE.en-US.md', 'docs/USAGE.zh-CN.md'):
+        ub = open(os.path.join(ROOT, *u.split('/')), encoding='utf-8').read()
+        ver_usage |= {m.group(1) for m in re.finditer(r'FirstCoat v(\d[^ ]*)', ub)}
+    ver_readme = set()
+    for rt in (fc_readme, fc_readme_zh):
+        ver_readme |= {m.group(1) for m in re.finditer(r'releases/latest/download/FirstCoat-v([0-9][^"-]*)-win64-', rt)}
+    check('all in-repo version sources agree with app VERSION',
+          ver_app is not None
+          and ver_app == ver_mv
+          and m_rp and m_rp.group(1).decode() == ver_app
+          and m_re_ and m_re_.group(1).decode() == ver_app
+          and ver_vz == {ver_app} and ver_vz_code == {ver_app}
+          and ver_usage == {ver_app}
+          and ver_readme == {ver_app}
+          and 'VERSION = ' + DQ + ver_app + DQ in fc_en)
+
     # 第 89 轮：文档链接的「任意渲染器」可移植性。README 双版「提 Issue」链接曾写成
     # 根绝对路径 `(/.github/ISSUE_TEMPLATE/)`。GitHub 网页端会把裸前导斜杠解析到仓库根，
     # 但本地 Markdown 预览（VS Code / Obsidian）与源码包离线阅读时它指向的是磁盘根目录，
