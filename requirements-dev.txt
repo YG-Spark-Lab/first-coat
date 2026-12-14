@@ -1,0 +1,10 @@
+# Test/CI-only dependencies — NOT needed to run FirstCoat.
+# CI (ci.yml / release.yml) installs this file; end users install requirements.txt.
+-r requirements.txt
+# Regression guards parse the workflow YAML (rounds 49-51 guards). Without it,
+# tests/test_regression.py silently skips the whole yaml section and only the
+# weaker text guards run (see the import guard in run_workflow_checks).
+# CVE-2026-142207 (DoS in SafeConstructor.construct_yaml_int) affects all
+# releases through 6.0.4 and no patched release exists yet (verified on PyPI);
+# accepted risk — we only parse this repo's own trusted workflow files.
+pyyaml>=6.0

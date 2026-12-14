@@ -222,7 +222,8 @@ def run_workflow_checks():
     # timeout-minutes」列为静态检查规则）。旧 any() 只要求「至少一个 job」声明：
     # 当前两文件各只有 1 个 job 故恒真，一旦新增第 2 个 job 忘写超时，守卫照绿、
     # 新 job 静默回到 360 分钟缺省。逐 job 精确校验见下方 yaml 段；本 any()
-    # 文本守卫保留为无 PyYAML 环境（CI 仅装 requirements.txt，无 PyYAML）的兜底。
+    # 文本守卫保留为无 PyYAML 环境（本地裸 Python；CI 经 requirements-dev.txt
+    # 已装 PyYAML，yaml 段常态生效）的兜底。
     def job_timeout_declared(yaml_text):
         return any(l.strip().startswith('timeout-minutes:')
                    for l in yaml_text.splitlines())
@@ -291,7 +292,9 @@ def run_workflow_checks():
     try:
         import yaml
     except ImportError:
-        return  # CI 未装 PyYAML 时仅以文本守卫为准
+        # 仅本地裸 Python 兜底：CI 经 requirements-dev.txt 安装 PyYAML，
+        # 上方文本守卫在 CI 中不再是唯一防线。
+        return
     d = yaml.safe_load(text)
     names = [s.get('name', s.get('uses', ''))
              for s in d['jobs']['verify-and-package']['steps']]

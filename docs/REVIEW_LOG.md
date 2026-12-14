@@ -373,3 +373,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②本轮 requirements.txt 改动会随下次 ZIP 重建自然带上（与第 45 轮 build_variants.py 同口径），本轮不重建；③捆绑 runtime openpyxl 版本口径存疑（REVIEW_LOG 第 44 轮记「实际导入 3.1.5」，本轮 pip list 显示 3.1.2），待 ZIP 重建时一并核对
 - 状态：PASS
+
+## 第 53 轮（定时增量优化）— CI 未装 PyYAML：第 49/50/51 轮的 yaml 守卫在 CI 里被静默跳过，只剩弱文本兜底
+- 方向：CI 守卫有效性（历史轮次反复加固守卫逻辑本身，未核对「守卫在 CI 里是否真的执行」；第 52 轮待完善清单记录的「CI 无 PyYAML 致 yaml 段守卫跳过」即本轮对象）；开工时 git status 干净、HEAD=origin/main=7adb5da
+- 发现问题：ci.yml 与 release.yml 都只 `pip install -r requirements.txt` 便跑 test_regression.py，而该测试的 yaml 段（第 49 轮 CRLF 策略整文件解析、第 50 轮 uses 版本整文件解析+步骤存在性校验、第 51 轮逐 job timeout-minutes 精确校验）依赖 PyYAML；requirements.txt 正确地不含它（纯测试依赖，不该拖累用户安装），于是测试内 `except ImportError: return` 在 CI 里静默跳过整个 yaml 段。后果最重的是第 51 轮守卫：「逐 job 必须有 timeout」在 CI 实际退化为「至少一个 job 有」——恰是第 51 轮要堵的新 job 盲区。本地系统 Python 恰好装有 PyYAML 6.0.4，历轮本地回归全绿，掩盖了 CI 与本地的守卫强度差
+- 联网核实：①PyPI 元数据确认 PyYAML 最新版即 6.0.4（未 yanked，requires_python>=3.10）；②CVE-2026-142207（SafeConstructor.construct_yaml_int 整数解析 DoS）影响「through 6.0.4」即全部已发布版本、暂无修复版；仅当我们解析不可信 YAML 时才可触发——本仓只解析自家 workflow 文件（可信输入），定为可接受风险并写入 requirements-dev.txt 注释留档
+- 修复：①新增 requirements-dev.txt（`-r requirements.txt` + `pyyaml>=6.0`，附引入原因与 CVE 留档注释）；②ci.yml / release.yml 安装步骤改装 requirements-dev.txt，setup-python 缓存注释同步改为 requirements*.txt（该 action 的 pip 缓存默认 glob 即 `**/requirements*.txt`，新文件自动并入缓存 key，无需改 cache 配置）；③test_regression.py 两处过时注释更新（「CI 仅装 requirements.txt，无 PyYAML」已不成立），ImportError 跳过逻辑保留作本地裸 Python 环境兜底
+- 验证：系统 Python（3.12.2，PyYAML 6.0.4）完整回归 PASS=86 FAIL=0，与第 52 轮基线一致，yaml 段全程参与；workflow 仅注释与安装行变更，job 结构/python-version/既有守卫锚点字符串均未动
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检 yaml 段是否首次在 CI 真实执行
+- 待完善：历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件）
+- 状态：PASS

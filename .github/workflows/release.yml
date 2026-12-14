@@ -32,13 +32,16 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-          # Built-in pip cache (keyed on requirements.txt hash): the stack
+          # Built-in pip cache (keyed on the requirements*.txt hash): the stack
           # (cadquery-ocp-novtk, numpy, scipy, ...) downloads several hundred
           # MB on every cold run. Caching cuts each push/PR run by minutes.
           cache: pip
 
+      # requirements-dev.txt = requirements.txt + test-only extras (PyYAML for
+      # the workflow YAML guards; rounds 49-51 guards silently skip their yaml
+      # section otherwise, leaving only the weaker text fallbacks).
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
 
       - name: Run regression tests
         run: python tests/test_regression.py
