@@ -441,3 +441,13 @@
 - 验证：拦截能力实证——把 lxml>=6.1.0 篡回 >=5.0 后新守卫 FAIL（1 failure），还原后系统 Python（3.12.2，PyYAML 6.0.4）完整回归 94/94 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8）完整回归 94/94 ALL PASS；py_compile 通过；行尾核验——篡改/还原的 PowerShell 往返曾把 requirements.txt 整体转为 LF，已规范化回纯 CRLF（LF=CR=29），test_regression.py 纯 CRLF 无裸 LF（439/439）
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件——第 52 轮已定论不在本仓）；②第 52 轮的 pillow>=13.0.0 下限同样无防回退守卫，可补一项同款整行锚点守卫；③numpy>=2.0/scipy>=1.13/shapely>=2.0/networkx>=3.3 为功能地板而非安全地板，本轮搜索未见其 2026 公告，如后续出现安全发布可按同口径补注；④本轮改动仅 requirements.txt 与 tests/，不进便携 ZIP（requirements.txt 在 source artifact 快照内，随下次发版自然带上）
+
+## 第 60 轮（定时增量优化）— pillow 安全下限漏守卫：第 52 轮抬的 >=13.0.0 无防回退锚点，第 59 轮只补了 lxml 半边
+- 方向：依赖安全下限守卫的对称性（第 59 轮待完善②点名项；历史 59 轮中 lxml 下限已有整行锚点守卫，pillow 下限裸奔；开工时 git status 干净、HEAD=origin/main=11e8b60）
+- 发现问题：requirements.txt 的 pillow>=13.0.0（第 52 轮抬的 2026-10 安全基线）没有任何防回退守卫。lxml 在第 59 轮补了 ^lxml>=6\.1\.0$ 整行锚定，pillow 却没有同款——requirements.txt 被「整理」回 >=10.x 时 CI 恒绿，源码安装会静默解析到带漏洞的旧 pillow
+- 联网核实：经 OSV.dev API 对 requirements.txt 全部 14 个依赖做 2026 公告全量复核——pillow 有 103 条 2026 公告，最新 8 条（2026-10-22/23、11-05、11-12 发布）均 fixed in 13.0.0；曾出现 fixed 13.3.0/22.x/24.x/25.x/27.x 的疑点，逐条展开 affected 范围后确认属同一公告（GHSA-j7hp-h8jx-5ppr，libwebp OOB 写）的 NuGet magick.net-*/npm electron 范围，该公告对 PyPI pillow 的修复版本是 10.0.1，故 pillow>=13.0.0 覆盖其全部公告；lxml 两条 2026 公告（PYSEC-2026-87 / GHSA-vfmq-68hx-4jfw）均 fixed in 6.1.0，与第 59 轮下限一致；numpy/scipy/trimesh/shapely/manifold3d/networkx/pycollada/charset-normalizer/cadquery/openpyxl/scikit-image/mapbox-earcut 均无 2026 新公告。结论：现有下限全部覆盖，无需抬升，仅 pillow 缺守卫
+- 修复：run_workflow_checks() 在 lxml 守卫后新增 1 项守卫（94→95）：^pillow>=13\.0\.0$ 整行锚定，注释记录安全基线来源（约 30 条公告，含 CVE-2026-112900 EPS->Ghostscript RCE 与 CVE-2026-96639 多帧 OOB 写 CVSS 9.8，均 13.0.0 修复）与 OSV 复核结论（13.3.0 等属 NuGet 范围，与 PyPI 无关），防回退也防误抬
+- 验证：拦截能力实证——把 pillow>=13.0.0 篡回 >=10.0.0 后新守卫 FAIL（恰 1 failure），还原后系统 Python（3.12.2，PyYAML 6.0.4）完整回归 95/95 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8）完整回归 95/95 ALL PASS；py_compile 通过；行尾核验——test_regression.py 纯 CRLF 无裸 LF（449/449），requirements.txt 篡改往返后与 HEAD 字节一致（git diff 为空，CRLF=29，无 BOM）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件——第 52 轮已定论不在本仓）；②scikit-image>=0.24/numpy>=2.0 等功能地板仍无守卫，属预期（非安全地板）；③本轮改动仅 tests/，不进便携 ZIP
+- 状态：PASS

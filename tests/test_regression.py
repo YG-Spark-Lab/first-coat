@@ -306,6 +306,16 @@ def run_workflow_checks():
     # 下限已抬到 6.1.0（捆绑 runtime 6.2.1 / 系统 6.2.0 均满足），此守卫防回退。
     check('requirements.txt lxml floor >= 6.1.0 (CVE-2026-41066)',
           re.search(r'^lxml>=6\.1\.0$', req, re.M) is not None)
+    # 第 60 轮：第 59 轮只给 lxml 补了防回退守卫，pillow>=13.0.0（第 52 轮抬的
+    # 2026-10 安全基线：约 30 条公告，含 CVE-2026-112900 EPS->Ghostscript RCE 与
+    # CVE-2026-96639 多帧 OOB 写 CVSS 9.8，均 13.0.0 修复）却无守卫——requirements.txt
+    # 被「整理」回旧版 pillow 时无人拦截。本轮经 OSV 全量复核：pillow 全部公告的 PyPI
+    # 修复版本 <=13.0.0（同公告里的 13.3.0/22.x 等属 NuGet magick.net-*/electron 范围，
+    # 与 PyPI 无关），lxml 两条 2026 公告均 6.1.0 修复，numpy/scipy/trimesh/shapely/
+    # networkx/openpyxl/scikit-image/manifold3d/cadquery/charset-normalizer/pycollada/
+    # mapbox-earcut 均无 2026 新公告——现有下限全部覆盖，仅补 pillow 守卫防回退。
+    check('requirements.txt pillow floor >= 13.0.0 (2026-10 security release)',
+          re.search(r'^pillow>=13\.0\.0$', req, re.M) is not None)
     # 第 55 轮：/api/upload 的临时文件曾直接写 %TEMP% 根目录下的原始文件名——
     # 批量队列里两个不同文件夹的同名文件（如 bracket.stl）共用同一路径，后上传的
     # 静默覆盖先上传的；前端两条目拿到同一个 serverPath，预览/生成/截面缓存键
