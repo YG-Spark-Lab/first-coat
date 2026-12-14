@@ -3063,6 +3063,36 @@ def _is_managed_upload(p):
     return rel.split(os.sep, 1)[0].startswith(UPLOAD_TMP_PREFIX)
 
 
+def _host_header_ok(host_header):
+    """Host 头白名单校验：堵 DNS rebinding（DNS 重绑定）。
+
+    攻击者把自有域名的 DNS 从自己的服务器改指到 127.0.0.1 后，浏览器里的
+    攻击页与本地服务在同一域名+端口下成为「同源」：Origin 与 Host 天然一致，
+    第 63 轮 _origin_allowed 的 Origin==Host 比中会自洽放行，第 61 轮回环
+    绑定 + Origin 校验两道防线被一起绕过。同类先例：JupyterLab
+    CVE-2025-29924（Host 白名单通配符缺陷）、Jupyter MCP Server
+    CVE-2026-24488（缺 Host 校验被 rebinding 劫持）。标准修复即对 Host 头
+    做显式白名单校验（GitHub Security Blog「Localhost dangers: CORS and
+    DNS rebinding」、CERT/CC VU#652514）。
+
+    本服务只绑定回环地址，合法 Host 只可能是 localhost / 127.0.0.1 / ::1
+    （带不带端口均可）。缺失 Host 头放行：HTTP/1.0 客户端与非浏览器工具
+    （与 _origin_allowed 对无 Origin 请求放行的同一口径）。只比对主机名、
+    不校验端口——rebinding 必然瞄准本服务端口，主机名白名单就是边界。
+    """
+    host = (host_header or '').strip().lower()
+    if not host:
+        return True
+    if host.startswith('['):  # IPv6 literal: [::1] or [::1]:port
+        end = host.find(']')
+        if end == -1:
+            return False
+        if end != len(host) - 1 and host[end + 1] != ':':
+            return False  # garbage forms like [::1].evil.com
+        return host[1:end] in ('::1', '0:0:0:0:0:0:1')
+    name = host.rsplit(':', 1)[0] if ':' in host else host
+    return name in ('localhost', '127.0.0.1')
+
 # ═══════════════════════════════════════════════════════════
 # 输出目录选择对话框（与「打开」文件对话框同款的 Common Item Dialog）
 # ═══════════════════════════════════════════════════════════
@@ -3540,6 +3570,12 @@ class Handler(BaseHTTPRequestHandler):
         return bool(netloc) and netloc.strip().lower() == host
 
     def do_GET(self):
+        # Host 白名单前置：堵 DNS rebinding，见 _host_header_ok；GET /api/logs
+        # 虽无 ACAO 跨站读不到，rebinding 同源后照样可读。
+        if not _host_header_ok(self.headers.get('Host')):
+            self.close_connection = True
+            self._json({"error": "Host 头非法，已拒绝"}, status=403)
+            return
         path = self.path.split('?')[0]
         if path == '/':
             b = HTML_PAGE.encode('utf-8')
@@ -3560,6 +3596,12 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
+        # Host 白名单前置：堵 DNS rebinding——同源化后 Origin==Host 比中会
+        # 自洽放行，见 _host_header_ok。此处包体未读，拒绝后连接不可复用。
+        if not _host_header_ok(self.headers.get('Host')):
+            self.close_connection = True
+            self._json({"error": "Host 头非法，已拒绝"}, status=403)
+            return
         # 同源校验前置：所有状态变更端点（上传/生成/预览/目录列举）一律拒绝跨站
         # Origin，见 _origin_allowed。此处包体未读，拒绝后连接不可复用。
         if not self._origin_allowed():

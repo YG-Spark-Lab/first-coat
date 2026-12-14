@@ -24,7 +24,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tests', 'models'))
 
 import gen_models  # noqa: E402
-from firstcoat import _is_managed_upload, generate_film, load_mesh  # noqa: E402
+from firstcoat import _host_header_ok, _is_managed_upload, generate_film, load_mesh  # noqa: E402
 
 GEN_DIR = os.path.join(ROOT, 'tests', 'models', '_generated')
 os.makedirs(GEN_DIR, exist_ok=True)
@@ -892,6 +892,36 @@ def run_workflow_checks():
           and fc_en.count('const modeRadio =') == 1
           and fc_en.count('if (modeRadio) modeRadio.checked = true;') == 1
           and fc_en.count("toast('Settings failed to load; using interface defaults', 'err');") == 1)
+    # 第 92 轮：DNS rebinding——本地服务「同源」防线的最后缺口。第 61 轮绑回环、
+    # 第 63 轮比 Origin==Host，但攻击者把自有域名重解析到 127.0.0.1 后，页面与
+    # 服务在同一域名+端口下真同源，Origin 与 Host 天然一致，比中自洽放行，两道
+    # 防线一起被绕（先例：JupyterLab CVE-2025-29924、Jupyter MCP Server
+    # CVE-2026-24488；CERT/CC VU#652514 与 GitHub Security Blog「Localhost
+    # dangers: CORS and DNS rebinding」同款修复：Host 头显式白名单）。
+    # 修复：_host_header_ok 锚定 {localhost, 127.0.0.1, ::1}（可带端口），
+    # do_GET 与 do_POST 各自前置；缺 Host 头放行（HTTP/1.0/非浏览器客户端，
+    # 与 Origin 校验同口径）。锚点计数：定义 1 + 入口调用 2 = 3，注释提及函数
+    # 名不带括号不计数；双语镜像各自锚定（170→173）。
+    check('host header allowlist gates do_GET and do_POST (zh)',
+          'def _host_header_ok(host_header):' in fc
+          and fc.count('_host_header_ok(') == 3
+          and fc.count("if not _host_header_ok(self.headers.get('Host')):") == 2)
+    check('host header allowlist mirrored in en version',
+          'def _host_header_ok(host_header):' in fc_en
+          and fc_en.count('_host_header_ok(') == 3
+          and fc_en.count("if not _host_header_ok(self.headers.get('Host')):") == 2)
+    check('host allowlist accepts loopback, rejects rebinding hosts',
+          _host_header_ok('localhost:18790')
+          and _host_header_ok('127.0.0.1:18790')
+          and _host_header_ok('[::1]:18790')
+          and _host_header_ok('LOCALHOST')
+          and _host_header_ok(None)
+          and not _host_header_ok('evil.example.com:18790')
+          and not _host_header_ok('127.0.0.1.evil.com')
+          and not _host_header_ok('localhost.evil.com')
+          and not _host_header_ok('[::1].evil.com')
+          and not _host_header_ok('[evil::1]')
+          and not _host_header_ok('['))
     # 第 89 轮：文档链接的「任意渲染器」可移植性。README 双版「提 Issue」链接曾写成
     # 根绝对路径 `(/.github/ISSUE_TEMPLATE/)`。GitHub 网页端会把裸前导斜杠解析到仓库根，
     # 但本地 Markdown 预览（VS Code / Obsidian）与源码包离线阅读时它指向的是磁盘根目录，

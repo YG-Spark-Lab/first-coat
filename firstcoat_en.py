@@ -3156,6 +3156,40 @@ def _is_managed_upload(p):
     return rel.split(os.sep, 1)[0].startswith(UPLOAD_TMP_PREFIX)
 
 
+def _host_header_ok(host_header):
+    """Host header allowlist check: blocks DNS rebinding.
+
+    Once the attacker re-points their own domain at 127.0.0.1, the
+    attacker page and this local service share one origin (same host
+    string and port): Origin equals Host by construction, so the
+    round-63 _origin_allowed equality check passes on its own terms and
+    the round-61 loopback binding plus Origin gate are bypassed
+    together. Known precedents: JupyterLab CVE-2025-29924 (wildcard
+    hole in the Host allowlist) and Jupyter MCP Server CVE-2026-24488
+    (missing Host check, rebinding hijack). The standard fix is
+    validating Host against an explicit allowlist (GitHub Security Blog
+    "Localhost dangers: CORS and DNS rebinding"; CERT/CC VU#652514).
+
+    This service binds to loopback only, so a legitimate Host can only
+    be localhost / 127.0.0.1 / ::1, with or without a port. A missing
+    Host header passes: HTTP/1.0 clients and non-browser tools (same
+    stance as _origin_allowed allowing Origin-less requests). The
+    hostname is matched without the port: rebinding must target this
+    service port anyway, so the hostname list is the real boundary.
+    """
+    host = (host_header or '').strip().lower()
+    if not host:
+        return True
+    if host.startswith('['):  # IPv6 literal: [::1] or [::1]:port
+        end = host.find(']')
+        if end == -1:
+            return False
+        if end != len(host) - 1 and host[end + 1] != ':':
+            return False  # garbage forms like [::1].evil.com
+        return host[1:end] in ('::1', '0:0:0:0:0:0:1')
+    name = host.rsplit(':', 1)[0] if ':' in host else host
+    return name in ('localhost', '127.0.0.1')
+
 # ═══════════════════════════════════════════════════════════
 # Output folder dialog (the same Common Item Dialog used by the Open dialog)
 # ═══════════════════════════════════════════════════════════
@@ -3648,6 +3682,13 @@ class Handler(BaseHTTPRequestHandler):
         return bool(netloc) and netloc.strip().lower() == host
 
     def do_GET(self):
+        # Host allowlist up front: blocks DNS rebinding, see _host_header_ok;
+        # GET /api/logs sends no ACAO, but a rebound same-origin page reads it
+        # just fine.
+        if not _host_header_ok(self.headers.get('Host')):
+            self.close_connection = True
+            self._json({"error": "Invalid Host header"}, status=403)
+            return
         path = self.path.split('?')[0]
         if path == '/':
             b = HTML_PAGE.encode('utf-8')
@@ -3668,6 +3709,15 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
+        # Host allowlist up front: blocks DNS rebinding (once the attacker
+        # domain resolves to loopback the page is same-origin and the
+        # Origin==Host equality in _origin_allowed passes on its own
+        # terms), see _host_header_ok. The body is unread at this point,
+        # so the connection cannot be reused after the rejection.
+        if not _host_header_ok(self.headers.get('Host')):
+            self.close_connection = True
+            self._json({"error": "Invalid Host header"}, status=403)
+            return
         # Same-origin gate up front: every state-changing endpoint (upload / run /
         # preview / folder listing) rejects a cross-origin Origin, see
         # _origin_allowed. The body is unread at this point, so the connection
