@@ -34,9 +34,9 @@ jobs:
       # 2026-12-15 user decision: v6 -> v7. v7 documents no breaking upload
       # changes (actions/upload-artifact issue #776); the step inputs below
       # are unchanged. The regression guard pins v7 and bans rolling back.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           # Built-in pip cache (keyed on the requirements*.txt hash): the stack
