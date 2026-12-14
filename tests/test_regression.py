@@ -361,6 +361,15 @@ def run_workflow_checks():
           and 'def _cleanup_stale_uploads():' in fc
           and '    _cleanup_stale_uploads()' in fc  # main() 调用行（含缩进，注释掉/删除均不命中）
           and 'shutil.rmtree(d, onerror=_onerror)' in fc)
+    # 第 61 轮：服务绑定地址是本地工具的安全边界，此前无任何守卫。firstcoat 接受
+    # 任意文件上传并触发 CPU 密集几何计算：绑定 127.0.0.1（回环）时仅本机可访问；
+    # 若被改成 0.0.0.0（监听所有网卡），同一局域网内任何设备都能直接上传文件、
+    # 触发计算、探测端口。127.0.0.1 仅本机 vs 0.0.0.0 全部接口是通行结论
+    # （StackOverflow/20778771、ServerFault/78048）。正锚取绑定行精确形态，
+    # 负锚用正则精确匹配 ('0.0.0.0', PORT) 元组——注释里讨论该地址不会误伤。
+    check('server binds loopback only (127.0.0.1, never 0.0.0.0)',
+          "ThreadingHTTPServer(('127.0.0.1', PORT), Handler)" in fc
+          and re.search(r"\(\s*'0\.0\.0\.0'\s*,\s*PORT\s*\)", fc) is None)
     try:
         import yaml
     except ImportError:

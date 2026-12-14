@@ -451,3 +451,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件——第 52 轮已定论不在本仓）；②scikit-image>=0.24/numpy>=2.0 等功能地板仍无守卫，属预期（非安全地板）；③本轮改动仅 tests/，不进便携 ZIP
 - 状态：PASS
+
+## 第 61 轮（定时增量优化）— 服务绑定地址无守卫：127.0.0.1 回环是本工具最硬的安全边界，被改成 0.0.0.0 会暴露全局域网
+- 方向：守卫健康度审计（第 60 轮建议的未检查方向；开工时 git status 干净、HEAD=origin/main=4597629）
+- 发现问题：①锚点唯一性审计——对既有守卫的可疑锚点逐一计数（self.send_response(status)、4 空格缩进的 _cleanup_stale_uploads() 调用、两个 413 判断行等），全部恰好 1 次匹配，无第 48 轮 make_launcher 式恒真、无多匹配弱化，存量守卫健康；②覆盖空白审计——发现 HTTP 绑定地址（firstcoat.py:3817 ThreadingHTTPServer(('127.0.0.1', PORT), Handler)）是全程无守卫的安全关键不变量。本工具接受任意文件上传（单文件可达 2 GiB）并触发 CPU 密集几何计算，绑定 127.0.0.1 时仅本机可访问；若该行被「顺手」改成 0.0.0.0（监听所有网卡），同一局域网内任何设备都能直接上传文件、触发计算、探测端口，而 CI 恒绿无人拦截
+- 联网核实：127.0.0.1 为 IPv4 回环地址仅本机可达、0.0.0.0 绑定全部网卡接口是通行结论（StackOverflow/20778771、ServerFault/78048 为经典出处；Medium/Rohit Kumar「Understanding 127.0.0.1 vs 0.0.0.0」：绑定回环可显著缩小攻击面）。本地工具类服务（Jupyter/VS Code tunnel 等）缺省绑回环正是同一原则
+- 修复：run_workflow_checks() 新增 1 项守卫（95→96）：正锚取绑定行精确形态 ThreadingHTTPServer(('127.0.0.1', PORT), Handler)（改成 0.0.0.0 或经变量间接绑定都不命中）；负锚用正则 \(\s*'0\.0\.0\.0'\s*,\s*PORT\s*\) 精确匹配元组形态，注释里讨论该地址不会误伤
+- 验证：拦截能力实证——把绑定行篡改为 ('0.0.0.0', PORT) 后恰 1 failure（新守卫 FAIL），git checkout 还原后 git diff 为空（字节无损）；系统 Python（3.12.2，PyYAML 6.0.4）完整回归 96/96 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8）完整回归 96/96 ALL PASS；py_compile 通过；test_regression.py 行尾核验纯 CRLF 无裸 LF（458/458）；双语 token 守卫不受影响（本轮仅改 tests/）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件——第 52 轮已定论不在本仓）；②上传/预览端点对 serverPath 的路径归属校验（是否越出上传目录）亦无守卫，可作为后续一轮候选；③本轮改动仅 tests/，不进便携 ZIP
+- 状态：PASS
