@@ -88,6 +88,46 @@ jobs:
           }
           if ($failed) { exit 1 }
 
+      # Round 87: same PSScriptAnalyzer correctness gate as ci.yml (rule rationale in
+      # the round-87 comment there); release.yml is the last gate before artifacts,
+      # and the parity guard compares the two step bodies verbatim.
+      - name: Static-analyze PowerShell scripts
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0
+          $settings = @{
+            IncludeRules = @(
+              'PSAvoidAssignmentToAutomaticVariable'
+              'PSAvoidGlobalAliases'
+              'PSAvoidGlobalFunctions'
+              'PSAvoidGlobalVars'
+              'PSAvoidInvokingEmptyMembers'
+              'PSAvoidUsingEmptyCatchBlock'
+              'PSMisleadingBacktick'
+              'PSPossibleIncorrectComparisonWithNull'
+              'PSPossibleIncorrectUsageOfAssignmentOperator'
+              'PSPossibleIncorrectUsageOfRedirectionOperator'
+              'PSReviewUnusedParameter'
+              'PSUseCmdletCorrectly'
+              'PSUseDeclaredVarsMoreThanAssignments'
+              'PSUseCompatibleSyntax'
+            )
+            Rules = @{
+              PSUseCompatibleSyntax = @{
+                Enable = $true
+                TargetVersions = @('5.1')
+              }
+            }
+          }
+          $files = Get-ChildItem -Recurse -Filter *.ps1 -File
+          if ($files.Count -eq 0) { Write-Error 'no .ps1 files found'; exit 1 }
+          $diags = foreach ($f in $files) { Invoke-ScriptAnalyzer -Path $f.FullName -Settings $settings }
+          if ($diags) {
+            $diags | ForEach-Object { Write-Host "[$($_.Severity)] $($_.RuleName) $($_.ScriptName):$($_.Line) $($_.Message)" }
+            exit 1
+          }
+          Write-Host "PSScriptAnalyzer OK ($($files.Count) scripts; curated correctness subset; PSUseCompatibleSyntax target 5.1)"
       - name: Source artifact
         uses: actions/upload-artifact@v6
         with:

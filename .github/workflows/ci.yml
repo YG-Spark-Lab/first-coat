@@ -95,3 +95,57 @@ jobs:
             }
           }
           if ($failed) { exit 1 }
+      # Round 87: PSScriptAnalyzer static analysis, curated correctness subset only.
+      # Why this exists on top of the round-77 Parser gate: ParseFile runs under the
+      # runner PowerShell 7 and only proves the scripts PARSE there - but install.bat
+      # launches install.ps1 with powershell.exe (Windows PowerShell 5.1, install.bat
+      # line 64), so PS7-only syntax (ternary ? :, null-coalescing ??, pipeline-chain
+      # && / ||) would pass every existing gate and hard-fail the first double-click on
+      # a user machine. PSUseCompatibleSyntax with TargetVersions 5.1 closes exactly
+      # that hole (Microsoft docs: Error-severity, disabled by default, needs
+      # Enable+TargetVersions under Rules). The other 13 rules are the bug-shaped
+      # subset (null comparison, assignment-in-if, empty catch, automatic-variable
+      # writes, misleading backtick, dead vars/params, ...). Formatting/naming/doc/
+      # security-advice rules are deliberately NOT gated: PSAvoidUsingWriteHost fires
+      # 14x on the installer scripts, where Write-Host is the correct interactive
+      # console UX - gating it would only train maintainers to ignore the gate.
+      # Version pinned (1.25.0): a PSSA upgrade adding rules would redden CI for
+      # reasons outside this repo, so bumps are deliberate edits guarded by
+      # tests/test_regression.py.
+      - name: Static-analyze PowerShell scripts
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0
+          $settings = @{
+            IncludeRules = @(
+              'PSAvoidAssignmentToAutomaticVariable'
+              'PSAvoidGlobalAliases'
+              'PSAvoidGlobalFunctions'
+              'PSAvoidGlobalVars'
+              'PSAvoidInvokingEmptyMembers'
+              'PSAvoidUsingEmptyCatchBlock'
+              'PSMisleadingBacktick'
+              'PSPossibleIncorrectComparisonWithNull'
+              'PSPossibleIncorrectUsageOfAssignmentOperator'
+              'PSPossibleIncorrectUsageOfRedirectionOperator'
+              'PSReviewUnusedParameter'
+              'PSUseCmdletCorrectly'
+              'PSUseDeclaredVarsMoreThanAssignments'
+              'PSUseCompatibleSyntax'
+            )
+            Rules = @{
+              PSUseCompatibleSyntax = @{
+                Enable = $true
+                TargetVersions = @('5.1')
+              }
+            }
+          }
+          $files = Get-ChildItem -Recurse -Filter *.ps1 -File
+          if ($files.Count -eq 0) { Write-Error 'no .ps1 files found'; exit 1 }
+          $diags = foreach ($f in $files) { Invoke-ScriptAnalyzer -Path $f.FullName -Settings $settings }
+          if ($diags) {
+            $diags | ForEach-Object { Write-Host "[$($_.Severity)] $($_.RuleName) $($_.ScriptName):$($_.Line) $($_.Message)" }
+            exit 1
+          }
+          Write-Host "PSScriptAnalyzer OK ($($files.Count) scripts; curated correctness subset; PSUseCompatibleSyntax target 5.1)"

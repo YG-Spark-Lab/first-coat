@@ -442,6 +442,49 @@ def run_workflow_checks():
           and not re.search(r'\b(pwsh|powershell)\s+-', ps1_rel_step)
           and 'Invoke-Expression' not in ps1_rel_step
           and '& $f' not in ps1_rel_step)
+    # 第 87 轮：Parser 闸（第 77/84 轮）只证明脚本「在 CI runner 的 pwsh(7) 下能解析」，
+    # 而 install.bat 是用 powershell.exe（Windows PowerShell 5.1，install.bat 第 64 行）
+    # 调起 install.ps1 的——PS7 独有语法（三元 ? :、?? 、管道链 && / ||）能过全部既有闸，
+    # 却在用户机首次双击即崩。新增 PSScriptAnalyzer 静态分析（微软官方规则
+    # PSUseCompatibleSyntax 专查此类，默认禁用，须 Rules 里 Enable=$true +
+    # TargetVersions）；版本钉死 1.25.0，新版加规则不会突红 CI，升级是显式改动、由
+    # 下方守卫锚定。规则面为「正确性子集」：14 条 IncludeRules 只收 bug 形态规则，
+    # PSAvoidUsingWriteHost 等咨询/风格类刻意不收（安装脚本的 Write-Host 是有意的
+    # 交互控制台输出，收进门禁只会把门禁训练成摆设）。两 workflow 同文镜像。
+    def pssa_step_block(yaml_text):
+        lines = yaml_text.splitlines()
+        for i, l in enumerate(lines):
+            if 'Static-analyze PowerShell scripts' in l:
+                blk = [l]
+                for l2 in lines[i + 1: i + 60]:
+                    if l2.strip().startswith('- name:'):
+                        break
+                    blk.append(l2)
+                return '\n'.join(blk)
+        return ''
+    pssa_ci = pssa_step_block(ci)
+    pssa_rel = pssa_step_block(text)
+    check('ci.yml static-analyzes PS scripts with pinned PSScriptAnalyzer',
+          bool(pssa_ci)
+          and 'Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0' in pssa_ci
+          and 'Invoke-ScriptAnalyzer' in pssa_ci
+          and 'exit 1' in pssa_ci)
+    check('ci.yml analyzer enables PS 5.1 syntax-compat rule',
+          bool(pssa_ci)
+          and "TargetVersions = @('5.1')" in pssa_ci
+          and 'PSUseCompatibleSyntax' in pssa_ci
+          and 'Enable = $true' in pssa_ci)
+    check('ci.yml analyzer runs a curated correctness subset',
+          bool(pssa_ci) and 'IncludeRules' in pssa_ci
+          and 'PSPossibleIncorrectComparisonWithNull' in pssa_ci
+          and 'PSAvoidUsingWriteHost' not in pssa_ci)
+    check('ci.yml analyzer never executes the scripts it inspects',
+          bool(pssa_ci)
+          and not re.search(r'\b(pwsh|powershell)\s+-', pssa_ci)
+          and 'Invoke-Expression' not in pssa_ci
+          and '& $f' not in pssa_ci)
+    check('release.yml mirrors the PSScriptAnalyzer step verbatim',
+          bool(pssa_rel) and pssa_rel == pssa_ci)
     # 第 43 轮：REVIEW_LOG 轮次标题必须顶格。第 40/41 轮之间曾缺失换行，
     # 「## 第 41 轮」被粘进上一行行末（- 状态：PASS## 第 41 轮），Markdown 不再
     # 将其渲染为标题，grep/锚点导航断裂。
