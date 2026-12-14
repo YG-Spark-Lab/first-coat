@@ -3,7 +3,7 @@
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\upload_assets.ps1 [-ReleaseId <id>] [-Dist <dir>] [-Assets @(...)]
 #   -ReleaseId defaults to $env:GITHUB_RELEASE_ID.
 #   -Dist defaults to <repo>\dist.
-#   -Assets defaults to every *.zip in -Dist.
+#   -Assets defaults to every *.zip in -Dist plus SHA256SUMS.txt when present.
 param(
     [string]$ReleaseId = $env:GITHUB_RELEASE_ID,
     [string]$Dist,
@@ -19,7 +19,12 @@ if (-not $ReleaseId) {
 }
 if (-not $Dist) { $Dist = Join-Path $repoRoot 'dist' }
 if (-not $Assets -or $Assets.Count -eq 0) {
-    $Assets = Get-ChildItem (Join-Path $Dist '*.zip') | ForEach-Object Name
+    # Documented release asset set = portable/source ZIPs + SHA256SUMS.txt
+    # (release notes template and docs/github-research.md both promise it).
+    # A *.zip-only glob silently drops the checksum file, leaving the notes'
+    # checksum download link broken, so add it explicitly when present.
+    $Assets = @(Get-ChildItem (Join-Path $Dist '*.zip') | ForEach-Object Name)
+    if (Test-Path (Join-Path $Dist 'SHA256SUMS.txt')) { $Assets += 'SHA256SUMS.txt' }
 }
 $remote = git remote get-url origin
 if ($remote -notmatch 'github\.com[:/]([^/]+)/([^/.]+)') {

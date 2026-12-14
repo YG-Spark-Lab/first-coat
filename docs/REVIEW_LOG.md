@@ -383,3 +383,14 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检 yaml 段是否首次在 CI 真实执行
 - 待完善：历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件）
 - 状态：PASS
+
+## 第 54 轮（定时增量优化）— upload_assets.ps1 默认资产只 glob *.zip，静默漏传文档已承诺的 SHA256SUMS.txt
+- 方向：Release 上传链路与 notes 承诺的一致性（历史 53 轮未覆盖上传脚本的资产清单；第 47 轮修的是 notes 模板漏列 SHA256SUMS.txt，第 35 轮把上传脚本参数化入 git，均未核对「默认上传清单 vs notes 承诺的资产集」；开工时 git status 干净、HEAD=origin/main=473551c）
+- 发现问题：scripts/upload_assets.ps1 的默认资产清单为 `Get-ChildItem *.zip`——而文档化 Release 资产集（release notes 模板第 131 行、docs/github-research.md:135、build_variants.py 头部）均为「便携/源码 ZIP + SHA256SUMS.txt」。build_variants.py 确实生成 dist/SHA256SUMS.txt，但按文档流程跑 upload_assets.ps1（不带 -Assets）时校验和文件被静默跳过：notes 里的 SHA256SUMS.txt 会变成指向不存在资产的失效下载链接，用户无法核验 ZIP 完整性——与第 44 轮「source artifact 名为 source 实为残包」同属「承诺与交付不一致」类
+- 顺带排除一个假设：曾怀疑 CI 里几何测试因 tests/models/_generated/*.stl 被 gitignore 而失败/空转——实读 test_regression.py 后排除：run_one() 经 gen_models 在内存中生成模型并自行导出（第 56/60 行），不依赖仓库内 STL，CI 可自给，该方向干净
+- 联网核实：docs.github.com/en/rest/releases/assets——Upload a Release Asset 端点（uploads.github.com）按原始二进制接收任意文件类型，.txt 资产与 ZIP 同等支持（脚本本就用 application/octet-stream），修复不引入新前提
+- 修复：①默认资产改为「全部 *.zip + 存在时的 SHA256SUMS.txt」（Test-Path 预检，缺失不报错——源码包单独重建场景该文件可能不存在），头部用法注释同步；②run_script_checks() 新增 1 项守卫（86→87）：upload_assets.ps1 必须含 `Join-Path $Dist 'SHA256SUMS.txt'`（锚点取修复新增行，旧版全文无 SHA256SUMS 字样，防回退到 *.zip-only）
+- 验证：拦截能力实证——从文件删除该默认上传行后守卫即 FAIL（1 failure），从备份还原后恢复 PASS；系统 Python（3.12.2，PyYAML 6.0.4）完整回归 87/87 ALL PASS；该 ps1 既有 no BOM/纯 CRLF/纯 ASCII 三守卫照绿（edit 工具一次写入引入了 LF，已规范化回 CRLF 后复验）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件）；本轮改动进了 scripts/ 与 tests/，下次 ZIP 重建不涉及（两文件均不在便携包内，但在 source artifact 快照内会自然带上）
+- 状态：PASS

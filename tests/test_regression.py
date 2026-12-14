@@ -147,6 +147,17 @@ def run_script_checks():
           b'*.bat text eol=crlf' in ga_b)
     check('.gitattributes forces CRLF for *.ps1',
           b'*.ps1 text eol=crlf' in ga_b)
+    # 第 54 轮：文档化 Release 资产集 = 便携/源码 ZIP + SHA256SUMS.txt
+    # （release notes 模板与 docs/github-research.md 均承诺该文件），但
+    # upload_assets.ps1 的默认资产曾只 glob *.zip——校验和文件被静默漏传，
+    # notes 里的 SHA256SUMS.txt 下载链接将 404、用户无法核验 ZIP 完整性。
+    # 锚点取修复新增的行（旧版全文无 SHA256SUMS 字样），防回退到 *.zip-only。
+    up_path = os.path.join(ROOT, 'scripts', 'upload_assets.ps1')
+    with open(up_path, 'rb') as f:
+        up_b = f.read()
+    check('upload_assets.ps1 uploads SHA256SUMS.txt by default',
+          b"SHA256SUMS.txt" in up_b
+          and b"Join-Path $Dist 'SHA256SUMS.txt'" in up_b)
 
 
 def run_workflow_checks():
