@@ -116,8 +116,14 @@ def _load_cad_mesh(inp):
     non-geometric items such as product structure and yields Null shapes. IGES uses the
     same TransferRoots + Shape(i) collection path, but is first sewn by _sew_iges_shapes
     (meshing loose IGES faces directly produces T-shaped cracks)."""
-    import OCP.IFSelect
-    from cadquery.occ_impl.shapes import Shape
+    try:
+        import OCP.IFSelect
+        from cadquery.occ_impl.shapes import Shape
+    except ImportError as e:
+        raise RuntimeError(
+            "STEP/IGES support needs cadquery/OCP: for the portable edition make "
+            "sure the runtime folder is intact, or run "
+            "pip install cadquery==2.5.1 cadquery-ocp-novtk for source installs") from e
     ext = os.path.splitext(str(inp))[1].lower()
     if ext in ('.step', '.stp'):
         from OCP.STEPControl import STEPControl_Reader
@@ -3488,9 +3494,15 @@ def _build_summary_xlsx(rows, material_label=''):
     rows: [[file name, size mm, volume cm3, material g, watertight, settings source], ...]
     Column widths adapt to the widest displayed content, row heights are fixed."""
     import io
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-    from openpyxl.utils import get_column_letter
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+        from openpyxl.utils import get_column_letter
+    except ImportError as e:
+        raise RuntimeError(
+            "The batch summary sheet needs openpyxl: for the portable edition make "
+            "sure the runtime folder is intact, or run pip install openpyxl "
+            "for source installs") from e
 
     headers = ['File name', 'Size (mm)', 'Volume (cm³)', 'Est. material (g)', 'Watertight', 'Settings source']
     thin = Side(style='thin', color='999999')

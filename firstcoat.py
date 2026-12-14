@@ -110,8 +110,13 @@ def _load_cad_mesh(inp):
     TransferRoot 逐个转移根实体再 Shape(i) 收集——RootForTransfer 会返回产品
     结构等非几何项导致 Null shape。IGES 走 TransferRoots+Shape(i) 同一收集路径，
     并先经 _sew_iges_shapes 缝合（IGES 松散面直接网格化会产生 T 形裂缝）。"""
-    import OCP.IFSelect
-    from cadquery.occ_impl.shapes import Shape
+    try:
+        import OCP.IFSelect
+        from cadquery.occ_impl.shapes import Shape
+    except ImportError as e:
+        raise RuntimeError(
+            "STEP/IGES 支持需要 cadquery/OCP：便携版请确认 runtime 目录完整，"
+            "源码安装请执行 pip install cadquery==2.5.1 cadquery-ocp-novtk") from e
     ext = os.path.splitext(str(inp))[1].lower()
     if ext in ('.step', '.stp'):
         from OCP.STEPControl import STEPControl_Reader
@@ -3392,9 +3397,14 @@ def _build_summary_xlsx(rows, material_label=''):
     rows: [[文件名, 尺寸mm, 体积cm3, 耗材g, 水密性, 参数来源], ...]
     列宽按内容最大显示宽度自适应，行高固定适中值。"""
     import io
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-    from openpyxl.utils import get_column_letter
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+        from openpyxl.utils import get_column_letter
+    except ImportError as e:
+        raise RuntimeError(
+            "批量汇总表需要 openpyxl：便携版请确认 runtime 目录完整，"
+            "源码安装请执行 pip install openpyxl") from e
 
     headers = ['文件名', '尺寸 (mm)', '体积 (cm³)', '耗材预估 (g)', '水密性', '参数来源']
     thin = Side(style='thin', color='999999')

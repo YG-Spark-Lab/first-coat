@@ -252,4 +252,12 @@
 - 验证：捆绑 runtime（3.12.8）完整回归 68/68 ALL PASS（既有守卫只断言 permissions 块与 uses: 行，不含 setup-python with 块，零误伤）；PyYAML 解析两文件，setup-python with 均为 {python-version: '3.11', cache: pip}
 - 提交：随本轮提交推送 origin/main；推送本身即触发一次 ci.yml，Actions 标签页可目检缓存是否生效（安装步骤应显著变短）；本机 gh 未登录，目检仍需用户
 - 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②可选后续：两个 job 均未声明 timeout-minutes（GitHub 默认 360 分钟，挂起任务会长时间占用 runner 与分钟数）
+- 状态：PASS## 第 41 轮（定时增量优化）— 可选依赖（openpyxl/OCP·cadquery）缺失时抛原始 traceback，用户无从下手
+- 方向：运行时依赖的失败路径（历史 40 轮未覆盖；第 29 轮查的是 CVE 与 runtime 残留、第 22 轮查的是 requirements 可复现性，均未碰「启动探测之外的 10 个依赖缺失时用户看到什么」）；开工时 git status 干净、HEAD=origin/main=c1bdfff
+- 发现问题：run.bat / install.bat 的探测只覆盖 4 个启动关键包（numpy/trimesh/shapely/manifold3d），其余 10 个依赖（openpyxl、cadquery+cadquery-ocp-novtk、pycollada、scipy 等）按需懒加载。系统 Python 恰好装了 4 个核心包但缺 openpyxl 或 cadquery 时，探测放行、工具能启动，但批量汇总表导出（_build_summary_xlsx）与 STEP/IGES 导入（_load_cad_mesh）在首次触及时抛裸 ModuleNotFoundError——/api/summary_xlsx 把 str(e) 原样返回前端，用户只看到 "No module named 'openpyxl'"，不知道去哪修。捆绑 runtime 本身齐全，故便携版双盘用户不触发；触发面是源码安装/系统 Python 部分安装的用户
+- 联网核实：无需联网——问题完全由仓库内代码路径确认（探测脚本只查 4 包 vs requirements.txt 14 项 vs 两处裸懒加载 import），属自洽性修复；错误文案风格对齐既有 RuntimeError 中文案（如「未找到截面，请调整薄膜厚度或朝向」）
+- 修复：①firstcoat.py 与 firstcoat_en.py 的 _load_cad_mesh 入口 import 包 try/except ImportError，改抛带处置指引的 RuntimeError（便携版查 runtime 完整性 / 源码安装 pip install cadquery==2.5.1 cadquery-ocp-novtk）；②同两文件 _build_summary_xlsx 的 openpyxl 三行 import 同样包裹（pip install openpyxl）；③只包函数入口这一处——OCP.STEPControl/IGESControl 在函数后段，只有 OCP 包半安装才会单独失败，不重复包裹
+- 验证：py_compile 双版通过；捆绑 runtime（3.12.8）完整回归 68/68 ALL PASS——中英逻辑同步守卫（token 流剔除 STRING 后逐一对齐）通过，证明两版新增结构零分叉；sys.modules['openpyxl']=None 模拟缺失，双版分别抛出对应语言的友好文案（RuntimeError 而非 ModuleNotFoundError）
+- 提交：随本轮提交推送 origin/main
+- 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②本轮改动进了 firstcoat.py/firstcoat_en.py 源码，ZIP 重建时自然带上，无需单独处理
 - 状态：PASS
