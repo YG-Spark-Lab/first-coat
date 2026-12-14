@@ -482,3 +482,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传——本轮改动了 firstcoat.py / firstcoat_en.py，重建时一并打入；捆绑 runtime 3.12.8→3.12.16 已并入该项；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；runtime openpyxl 残留；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②输入路径归属校验（serverPath 是否越出上传临时目录）本轮未做，仍为后续候选；③Origin 校验只加在 do_POST（全部状态变更端点），do_GET 为只读且响应跨站不可读，未加
 - 状态：PASS
+
+## 第 64 轮（定时增量优化）— 输入路径无归属校验：4 个 JSON 端点接受任意本地路径，XSS 场景下可被驱动处理全盘文件
+- 方向：输入路径归属校验（第 61/63 轮连续两轮点名的下一轮候选，上传链路加固系列的最后一环；开工时 git status 干净、HEAD=origin/main=1caea01）
+- 发现问题：/api/run、/api/run_batch、/api/preview_section、/api/model_info 四个 JSON 端点收到 input 路径后只校验 os.path.isfile，不校验路径归属——合法流程中前端持有的 serverPath 全部来自 /api/upload 的 mkdtemp 唯一子目录（第 55 轮），但手工构造的请求可让服务端处理本机任意文件。第 63 轮的 Origin 校验堵住了跨站驱动，但若前端未来引入 XSS，攻击代码与页面同源、Origin 校验天然放行，即可借服务端读取/处理任意本地文件并触发 CPU 密集几何计算。output_dir 与 fs_list/fs_mkdir 有意保持全磁盘访问（文件夹选择器按设计让用户自选目录），不在本轮范围
+- 联网核实：OWASP Path Traversal 与 PortSwigger 研究口径一致——最有效措施是「用户输入根本不进文件系统 API」，次选为白名单/间接引用；AppSecMaster 与 arXiv:1908.04502 均把「规范化（canonicalize）后校验前缀」列为标准修复形态。本轮采用「realpath 规范化 + relpath 前缀白名单」组合，与该口径一致
+- 修复：①新增 _is_managed_upload()：os.path.realpath 双侧归一化（解析软链），relpath 相对 %TEMP% 根，首段目录名须以 UPLOAD_TMP_PREFIX（第 58 轮常量）开头；跨盘 relpath 抛 ValueError、其他 OSError 一并拒绝，os.path.isabs(rel) 兜底防畸形输入；②四个端点在 os.path.isfile 之前前置校验，非上传路径回 403（body 已在端点级读完，无需 close_connection——与 do_POST 入口 413 场景不同）；run_batch 在逐文件循环内校验并回显 offending 路径；③firstcoat.py 与 firstcoat_en.py 逻辑 token 级同步（第 33 轮双语守卫约束，注释各用各语言）；④test_regression.py 新增 2 项守卫（97→99）：文本锚点（函数定义 + 全文件恰好 5 处「定义+调用」出现，含端点 4 处调用）与功能锚点（临时 firstcoat_ 目录内 probe 文件须接受，.. 逃逸/系统路径/空串/None 须拒绝）；守卫注释刻意不写带括号的函数名，防计数漂移
+- 验证：拦截能力实证——删除一处端点调用后恰 1 项新守卫 FAIL，还原恢复（中途因用 git checkout 还原篡改，把未提交的本轮改动一并还原，5 处编辑重做一遍并复验，教训：篡改实证应先提交或按行还原）；系统 Python（3.12.2，PyYAML 6.0.4）与捆绑 runtime（3.12.8）双环境完整回归 99/99 ALL PASS；py_compile 通过；smoke_upload.py 新增 2 个用例（C:\Windows\System32\config.dll → 403 拒绝；上传返回路径 → 200 正向放行防误伤），FF_PORT=18799 真机冒烟 11/11 PASS（首跑失败根因：Start-Process -ArgumentList 内嵌 -c 脚本被引号拆裂致服务器从未启动，与冷启动无关，改临时 runner 文件后 1s 起服）；四个改动文件行尾核验纯 CRLF 无裸 LF
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 7 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理，本轮又改了 firstcoat.py/firstcoat_en.py；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②上传临时目录清理、Origin 校验、路径归属三层均已落地，上传链路加固系列暂告一段落，下轮可换未检查方向（如 ci.yml 覆盖率、文档一致性、前端 JS 卫生）；③本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
+- 状态：PASS

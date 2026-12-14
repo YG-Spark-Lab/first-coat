@@ -3030,6 +3030,27 @@ def _safe_local_path(p):
     return None
 
 
+def _is_managed_upload(p):
+    """输入路径归属校验：只接受 /api/upload 落盘在 %TEMP%\\firstcoat_* 子目录内的文件。
+
+    合法流程中前端持有的 serverPath 全部来自上传响应（mkdtemp 唯一子目录，
+    第 55 轮），手工构造的任意本地路径（如 ..\\.. 指向磁盘其他位置）一律拒绝。
+    第 63 轮 Origin 校验堵住跨站驱动后，本校验是第二道防线：即使未来前端引入
+    XSS，攻击者也只能操作本工具自己的上传目录，无法借服务读取/处理磁盘上任意
+    文件。realpath 双侧解析符号链接；跨盘符 relpath 抛 ValueError → 拒绝。
+    """
+    if not isinstance(p, str) or not p:
+        return False
+    try:
+        tmp_root = os.path.realpath(tempfile.gettempdir())
+        rel = os.path.relpath(os.path.realpath(p), tmp_root)
+    except (OSError, ValueError):
+        return False
+    if os.path.isabs(rel):
+        return False  # 不同盘符等异常形态兜底
+    return rel.split(os.sep, 1)[0].startswith(UPLOAD_TMP_PREFIX)
+
+
 # ═══════════════════════════════════════════════════════════
 # 输出目录选择对话框（与「打开」文件对话框同款的 Common Item Dialog）
 # ═══════════════════════════════════════════════════════════
@@ -3587,7 +3608,12 @@ class Handler(BaseHTTPRequestHandler):
             inp = body.get('input', '')
             outdir = body.get('output_dir', '')
             cfg = body.get('cfg', {})
-            if not inp or not os.path.isfile(inp):
+            # 输入路径归属校验（第 64 轮）：只接受本服务上传目录内的文件，
+            # 拒绝手工构造的任意本地路径（详见 _is_managed_upload）。
+            if not inp or not _is_managed_upload(inp):
+                self._json({"error": "输入文件须来自本工具上传"}, status=403)
+                return
+            if not os.path.isfile(inp):
                 self._json({"error": "文件不存在"})
                 return
             out = outdir or str(Path(inp).parent)
@@ -3608,10 +3634,14 @@ class Handler(BaseHTTPRequestHandler):
             if not outdir:
                 self._json({"error": "请指定输出目录"})
                 return
-            # 验证所有文件存在
+            # 验证所有文件归属与存在性（归属校验见 _is_managed_upload）
             for f in files:
-                if not os.path.isfile(f.get('path', '')):
-                    self._json({"error": f"文件不存在: {f.get('path','')}"})
+                fp = f.get('path', '')
+                if not fp or not _is_managed_upload(fp):
+                    self._json({"error": f"输入文件须来自本工具上传: {fp}"}, status=403)
+                    return
+                if not os.path.isfile(fp):
+                    self._json({"error": f"文件不存在: {fp}"})
                     return
             r = app.run_batch(files, outdir, cfg)
             self._json(r)
@@ -3630,7 +3660,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             fill_holes = body.get('fill_holes', True)
             mode = body.get('mode', 'hull')
-            if not inp or not os.path.isfile(inp):
+            # 输入路径归属校验（第 64 轮）：同 /api/run，见 _is_managed_upload
+            if not inp or not _is_managed_upload(inp):
+                self._json({"error": "输入文件须来自本工具上传"}, status=403)
+                return
+            if not os.path.isfile(inp):
                 self._json({"error": "文件不存在"})
                 return
             bed_w = max(0.0, float(body.get('bed_w', 0) or 0))
@@ -3652,7 +3686,11 @@ class Handler(BaseHTTPRequestHandler):
         # ── 模型信息 ──
         elif self.path == '/api/model_info':
             inp = body.get('input', '')
-            if not inp or not os.path.isfile(inp):
+            # 输入路径归属校验（第 64 轮）：同 /api/run，见 _is_managed_upload
+            if not inp or not _is_managed_upload(inp):
+                self._json({"error": "输入文件须来自本工具上传"}, status=403)
+                return
+            if not os.path.isfile(inp):
                 self._json({"error": "文件不存在"})
                 return
             self._json(app.model_info(inp))

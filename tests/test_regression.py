@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import json
+import shutil
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -23,7 +24,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tests', 'models'))
 
 import gen_models  # noqa: E402
-from firstcoat import generate_film, load_mesh  # noqa: E402
+from firstcoat import _is_managed_upload, generate_film, load_mesh  # noqa: E402
 
 GEN_DIR = os.path.join(ROOT, 'tests', 'models', '_generated')
 os.makedirs(GEN_DIR, exist_ok=True)
@@ -381,6 +382,29 @@ def run_workflow_checks():
           'def _origin_allowed(self):' in fc
           and 'if not self._origin_allowed():' in fc
           and 'netloc = urllib.parse.urlparse(origin).netloc' in fc)
+    # 第 64 轮：/api/run、/api/run_batch、/api/preview_section、/api/model_info
+    # 曾只校验 os.path.isfile(inp)，不校验输入路径归属——手工构造任意本地路径
+    # 即可借服务读取/处理磁盘上任何文件。第 63 轮 Origin 校验堵住跨站驱动后，
+    # 本校验是第二道防线：即使未来前端引入 XSS，攻击者也仅限本工具上传目录内
+    # 活动。修复：_is_managed_upload() 要求 realpath 位于 %TEMP% 下 firstcoat_*
+    # 子目录（与 /api/upload 的 mkdtemp 落点共用常量 UPLOAD_TMP_PREFIX）。
+    # 文本锚：定义 1 处 + 4 个端点调用共 5 处（注释里提及函数名不带括号，不计数）；
+    # 功能探针：上传目录内放行、越界/空值拒绝。双语同步由 token 守卫兜底，只锚中文版。
+    check('input path ownership enforced at 4 json endpoints',
+          'def _is_managed_upload(p):' in fc
+          and fc.count('_is_managed_upload(') == 5
+          and 'startswith(UPLOAD_TMP_PREFIX)' in fc)
+    _td = tempfile.mkdtemp(prefix='firstcoat_')
+    _f = os.path.join(_td, 'probe.stl')
+    with open(_f, 'w') as _fh:
+        _fh.write('probe')
+    check('upload ownership accepts managed path, rejects escapes',
+          _is_managed_upload(_f)
+          and not _is_managed_upload(os.path.join(_td, '..', 'x.stl'))
+          and not _is_managed_upload(r'C:\Windows\System32\config.dll')
+          and not _is_managed_upload('')
+          and not _is_managed_upload(None))
+    shutil.rmtree(_td, ignore_errors=True)
     try:
         import yaml
     except ImportError:

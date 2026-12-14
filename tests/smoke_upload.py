@@ -84,6 +84,7 @@ r = conn.getresponse()
 d = json.loads(r.read())
 check('normal upload returns ok', r.status == 200 and d.get('ok') is True,
       'status=%s body=%s' % (r.status, d))
+uploaded_path = d.get('path') or ''
 if d.get('ok'):
     p = d['path']
     with open(p, 'rb') as f:
@@ -118,6 +119,25 @@ if d.get('ok'):
         on_disk = f.read()
     check('multi-chunk write byte-identical', on_disk == big,
           'sent=%d ondisk=%d' % (len(big), len(on_disk)))
+
+# 5) 输入路径归属校验（第 64 轮）：上传目录外的任意本地路径 → 403 拒绝
+conn.request('POST', '/api/model_info',
+             body=json.dumps({'input': r'C:\Windows\System32\config.dll'}),
+             headers={'Content-Type': 'application/json'})
+r = conn.getresponse()
+d = json.loads(r.read())
+check('out-of-domain input rejected with 403', r.status == 403 and bool(d.get('error')),
+      'status=%s body=%s' % (r.status, str(d)[:120]))
+
+# 6) 合法上传路径 → 200 正向放行（防止守卫误伤正常流程）
+if uploaded_path:
+    conn.request('POST', '/api/model_info',
+                 body=json.dumps({'input': uploaded_path}),
+                 headers={'Content-Type': 'application/json'})
+    r = conn.getresponse()
+    d = json.loads(r.read())
+    check('managed upload path accepted', r.status == 200 and 'error' not in d,
+          'status=%s body=%s' % (r.status, str(d)[:120]))
 
 print('\n==== %d failure(s) ====' % len(fails))
 sys.exit(1 if fails else 0)

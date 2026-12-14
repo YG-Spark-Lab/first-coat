@@ -3117,6 +3117,31 @@ def _safe_local_path(p):
     return None
 
 
+def _is_managed_upload(p):
+    """Input path ownership check: only accept files that /api/upload stored
+    inside a %TEMP%\\firstcoat_* subdirectory.
+
+    In the legitimate flow the frontend only holds serverPath values returned
+    by uploads (unique mkdtemp subdirectories, round 55); hand-crafted local
+    paths (e.g. ..\\.. pointing elsewhere on disk) are rejected. After the
+    round-63 Origin check closed cross-site driving, this is the second line
+    of defense: even if the frontend ever ships an XSS, an attacker could only
+    touch this tool's own upload directory, never arbitrary disk files.
+    realpath resolves symlinks on both sides; relpath across drives raises
+    ValueError -> rejected.
+    """
+    if not isinstance(p, str) or not p:
+        return False
+    try:
+        tmp_root = os.path.realpath(tempfile.gettempdir())
+        rel = os.path.relpath(os.path.realpath(p), tmp_root)
+    except (OSError, ValueError):
+        return False
+    if os.path.isabs(rel):
+        return False  # cross-drive and other malformed shapes
+    return rel.split(os.sep, 1)[0].startswith(UPLOAD_TMP_PREFIX)
+
+
 # ═══════════════════════════════════════════════════════════
 # Output folder dialog (the same Common Item Dialog used by the Open dialog)
 # ═══════════════════════════════════════════════════════════
@@ -3697,7 +3722,12 @@ class Handler(BaseHTTPRequestHandler):
             inp = body.get('input', '')
             outdir = body.get('output_dir', '')
             cfg = body.get('cfg', {})
-            if not inp or not os.path.isfile(inp):
+            # Input path ownership check (round 64): only accept files inside
+            # this tool's upload directory; see _is_managed_upload.
+            if not inp or not _is_managed_upload(inp):
+                self._json({"error": "Input file must come from this tool's upload"}, status=403)
+                return
+            if not os.path.isfile(inp):
                 self._json({"error": "File not found"})
                 return
             out = outdir or str(Path(inp).parent)
@@ -3718,10 +3748,14 @@ class Handler(BaseHTTPRequestHandler):
             if not outdir:
                 self._json({"error": "Please specify an output folder"})
                 return
-            # verify every file exists
+            # verify ownership and existence of every file (ownership: see _is_managed_upload)
             for f in files:
-                if not os.path.isfile(f.get('path', '')):
-                    self._json({"error": f"File not found: {f.get('path','')}"})
+                fp = f.get('path', '')
+                if not fp or not _is_managed_upload(fp):
+                    self._json({"error": f"Input file must come from this tool's upload: {fp}"}, status=403)
+                    return
+                if not os.path.isfile(fp):
+                    self._json({"error": f"File not found: {fp}"})
                     return
             r = app.run_batch(files, outdir, cfg)
             self._json(r)
@@ -3740,7 +3774,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             fill_holes = body.get('fill_holes', True)
             mode = body.get('mode', 'hull')
-            if not inp or not os.path.isfile(inp):
+            # Input path ownership check (round 64): same as /api/run; see _is_managed_upload
+            if not inp or not _is_managed_upload(inp):
+                self._json({"error": "Input file must come from this tool's upload"}, status=403)
+                return
+            if not os.path.isfile(inp):
                 self._json({"error": "File not found"})
                 return
             bed_w = max(0.0, float(body.get('bed_w', 0) or 0))
@@ -3762,7 +3800,11 @@ class Handler(BaseHTTPRequestHandler):
         # ── Model info ──
         elif self.path == '/api/model_info':
             inp = body.get('input', '')
-            if not inp or not os.path.isfile(inp):
+            # Input path ownership check (round 64): same as /api/run; see _is_managed_upload
+            if not inp or not _is_managed_upload(inp):
+                self._json({"error": "Input file must come from this tool's upload"}, status=403)
+                return
+            if not os.path.isfile(inp):
                 self._json({"error": "File not found"})
                 return
             self._json(app.model_info(inp))
