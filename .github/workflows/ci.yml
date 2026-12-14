@@ -1,8 +1,8 @@
 name: CI
 
 # Continuous regression gate for everyday pushes/PRs.
-# release.yml only runs on tag pushes (v*); without this, the 64-check
-# suite in tests/test_regression.py would not execute on ordinary commits
+# release.yml only runs on tag pushes (v*); without this, the regression
+# check suite in tests/test_regression.py would not execute on ordinary commits
 # to main, letting regressions land silently between releases.
 on:
   push:

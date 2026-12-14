@@ -13,6 +13,7 @@ All paths are relative; models are generated into tests/models/_generated/.
 Run:  python tests/test_regression.py
 """
 import os
+import re
 import sys
 import json
 import tempfile
@@ -185,13 +186,28 @@ def run_workflow_checks():
           job_timeout_declared(text))
     # 第 43 轮：REVIEW_LOG 轮次标题必须顶格。第 40/41 轮之间曾缺失换行，
     # 「## 第 41 轮」被粘进上一行行末（- 状态：PASS## 第 41 轮），Markdown 不再
-    # 将其渲染为标题，grep/锚点导航断裂。任何含「## 第 」的行必须以它开头。
+    # 将其渲染为标题，grep/锚点导航断裂。
+    # 第 44 轮修正：初版「含 ## 第  即须行首」过宽——第 43 轮条目正文引用该
+    # 缺陷时写的「## 第 41 轮」以」收尾、不带（标题），被自家守卫判 FAIL
+    # （条目入库后此守卫恒红，CI 回归自 95fbf55 起即失败）。收紧为真实标题
+    # 形态「## 第 N 轮（」：被粘行的真标题必含（标题），正文引用不含。
     log_path = os.path.join(ROOT, 'docs', 'REVIEW_LOG.md')
     with open(log_path, encoding='utf-8') as f:
         bad_headings = [l for l in f.read().splitlines()
-                        if '## 第 ' in l and not l.startswith('## 第 ')]
+                        if re.search(r'## 第 \d+ 轮（', l)
+                        and not l.startswith('## 第 ')]
     check('REVIEW_LOG round headings start at line begin',
           not bad_headings, repr(bad_headings[:1]))
+    # 第 44 轮：Source artifact 必须是完整源码快照。此前只列 6 个核心文件，
+    # 缺 tests/、scripts/、build_variants.py、.github/ 与安装脚本——名为 source
+    # 实为残包，下载者无法构建。upload-artifact v4.4.0+ 默认跳过 dotfile
+    # （防凭据误传），.github/ 与 .gitattributes 须靠 include-hidden-files: true
+    # 才会收入（本仓 dotfiles 无密钥，.gitignore 已排除 .env/*.pem/*.key）。
+    # 锚点取新内容独有字符串；'build_variants.py' 同时出现在 notes 正文里，不可用。
+    check('release.yml source artifact is a complete snapshot',
+          'include-hidden-files: true' in text
+          and '.github/' in text
+          and '!tests/models/_generated/' in text)
     try:
         import yaml
     except ImportError:

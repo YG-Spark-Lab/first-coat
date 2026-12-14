@@ -50,6 +50,16 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: first-coat-source
+          # Full source snapshot mirroring build_variants.py's source-zip
+          # definition (repo minus runtime/dist/generated models/local state),
+          # so this artifact is buildable just like the release source ZIP.
+          # include-hidden-files: since upload-artifact v4.4.0 dotfiles are
+          # skipped by default (credential-leak guard); this repo stores no
+          # secrets in dotfiles (.gitignore excludes .env/*.pem/*.key), and the
+          # snapshot needs .github/ (workflows) and .gitattributes (round-30
+          # CRLF policy for .bat - an LF checkout breaks them). Exclusion globs
+          # below mirror build_variants.py's skip_parts/skip_names lists.
+          include-hidden-files: true
           path: |
             firstcoat.py
             firstcoat_en.py
@@ -57,6 +67,25 @@ jobs:
             LICENSE
             README.md
             README.zh-CN.md
+            .gitattributes
+            .gitignore
+            build_variants.py
+            install.bat
+            install.ps1
+            setup_env.bat
+            uninstall.bat
+            uninstall.ps1
+            run.bat
+            run_en.bat
+            .github/
+            tests/
+            scripts/
+            docs/
+            assets/
+            !tests/models/_generated/
+            !**/__pycache__/
+            !assets/banner_raw.png
+            !assets/favicon_b64.txt
 
       - name: Create release notes
         run: |

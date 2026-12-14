@@ -280,3 +280,12 @@
 - 提交：随本轮提交推送 origin/main
 - 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②用户反馈的「模型只有 160 层、代码却取第 161 层致灰色」层索引越界问题：全仓 grep（firstcoat.py / firstcoat_en.py / 构建脚本 / Cura scripts·macros 目录）未定位到按层索引取值的代码——FirstCoat 截面按高度切割、无层索引数组。需用户指明该逻辑所在文件/程序后再修
 - 状态：PASS
+## 第 44 轮（定时增量优化）— release 源码产物只是 6 文件残包，且第 43 轮标题守卫自提交起恒红
+- 方向：release workflow 源码产物完整性 + 守卫自洽性（历史 43 轮未覆盖；第 31 轮修的是 notes 空操作，第 36–43 轮做了触发缺口/令牌权限/action 时效/pip 缓存/timeout/日志结构，均未核对 Source artifact 的内容定义，第 43 轮也在条目入库前就跑了验证，未发现条目正文会反过来打自家守卫）；开工时 git status 干净、HEAD=origin/main=95fbf55
+- 发现问题：①release.yml 的 first-coat-source 产物只列 6 个核心文件（firstcoat.py/en、requirements、LICENSE、双 README），缺 tests/、scripts/、build_variants.py、.github/ 与 install/run 脚本——名为 source 实为残包，下载者无法构建；而 build_variants.py 的源码包定义是整仓快照（仅跳过 runtime/dist/_generated/__pycache__/本地状态），两处口径不一；②第 43 轮新增的标题守卫过宽：该轮条目正文引用缺陷时写的「## 第 41 轮」（以」收尾、不带（标题））被「行内含 ## 第  即判缺陷」误判——条目随 95fbf55 入库后此守卫恒 FAIL，CI 回归自该提交起即红，与「CI 目检一直挂着」互为因果
+- 联网核实：①actions/upload-artifact 官方 README——v4.4.0 起默认跳过 dotfile（防凭据误传），须 include-hidden-files: true 才收 .github/ 与 .gitattributes；path 支持 !glob 排除，多路径以最小公共祖先为根、排除项不影响目录结构；②latchkey.dev（2026-09）佐证 v4.4.0 隐藏文件行为变更。本仓 dotfiles 无密钥（.gitignore 排除 .env/*.pem/*.key，全仓无 gho_ 残留），开 include-hidden-files 安全
+- 修复：①release.yml Source artifact 扩为整仓快照（25 个 path 条目），镜像 build_variants.py 的 skip 列表（!tests/models/_generated/、!**/__pycache__/、!assets/banner_raw.png、!assets/favicon_b64.txt），附注释说明口径来源与 include-hidden-files 理由；②标题守卫收紧为真实标题形态正则 r'## 第 \d+ 轮（'（被粘行的真标题必含（标题），正文引用不含），import re 入模块头；③ci.yml 头注释「64-check」过期计数（实际已 71→72）改为无计数表述，杜绝再漂移；④新增守卫「release.yml source artifact is a complete snapshot」（锚点取 include-hidden-files: true、.github/、!tests/models/_generated/ 三个新内容独有串——'build_variants.py' 同时出现在 notes 正文，不可作锚点），71→72 项
+- 验证：py_compile 通过；系统 Python（Accio pre-install，含 PyYAML）完整回归 72/72 ALL PASS（含新守卫与修复后的标题守卫）；FirstFlood_v1.3 捆绑 runtime（3.12.8，含 PyYAML 6.0.4）完整回归 72/72 ALL PASS；PyYAML 解析 release.yml 结构正确（include-hidden-files=True、path 25 条目）
+- 提交：随本轮提交推送 origin/main
+- 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检——本轮修复后本次 push 触发的 CI 若转绿即同时证明守卫修复生效）；②用户反馈的「模型只有 160 层、代码却取第 161 层致灰色」层索引越界问题仍未定位（FirstCoat 按高度切割、无层索引数组），需用户指明该逻辑所在文件/程序后再修；③build_variants.py 的 VERSION='1.0.0' 硬编码，下次发版（v1.0.1）前须手动改
+- 状态：PASS
