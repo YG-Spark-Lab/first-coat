@@ -352,3 +352,14 @@
  - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
  - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②job_timeout_declared 的 `not startswith('#')` 为死条件（strip 后行首不可能同时是 timeout-minutes: 与 #），无害但冗余，可择轮清理；③本轮仅改测试文件，不影响 ZIP 内容物与 release 产物
  - 状态：PASS
+
+
+## 第 51 轮（定时增量优化）— timeout 守卫只查「至少一个 job」，新增 job 忘写超时会静默回到 360 分钟
+- 方向：回归守卫套件健康度的第三类形态（历史 50 轮未覆盖；第 48 轮修「恒 PASS 的同义反复守卫」、第 50 轮修「过滤器漏检被测文本」，本轮是「量词过宽」——any() 只要求至少一个 job 声明 timeout-minutes，对「新增 job 无超时」的回归失明；第 42 轮立守卫时两 workflow 各只有 1 个 job，量词缺口被恒真掩盖）；开工时 git status 干净、HEAD=origin/main=d470540
+- 发现问题：job_timeout_declared() 用 any(...) 判断——ci.yml 与 release.yml 当前各只有 1 个 job（regression / verify-and-package），「至少一个」与「每个 job」恰好等价故恒绿。但 timeout-minutes 是按 job 的语义：一旦未来给任一 workflow 新增第 2 个 job（如把 release 拆成 build/release 两 job）而忘写 timeout-minutes，守卫照绿，新 job 静默回到 GitHub 缺省 360 分钟，挂起时占 runner 与账单分钟数最长 6 小时——恰好绕过第 42 轮要防的事故。另清理第 50 轮挂起的死条件：strip 后行首已是 'timeout-minutes:' 就不可能同时以 '#' 开头，`and not startswith('#')` 恒真
+- 联网核实：①StackOverflow/72900262——timeout 只能设在 job/step 级、无 workflow 级，每个 job 独立计缺省 360 分钟；②zizmor（GitHub Actions 静态检查器）issue #1023 把「每个 job 必须有 timeout-minutes」列为检查规则，佐证按 job 强制超时是公认最佳实践而非本仓特例
+- 修复：①run_workflow_checks() 的 PyYAML 段新增 2 项逐 job 守卫（84→86）：解析 ci.yml 与 release.yml，遍历 d['jobs']，任何 job 缺 'timeout-minutes' 键即 FAIL 并列出缺项 job 名；②job_timeout_declared() 删除死条件（行为不变），保留为无 PyYAML 环境的文本兜底——CI 仅装 requirements.txt（无 PyYAML），yaml 段按第 31 轮设计降级跳过，「文本粗查 + yaml 精查」分层口径与既有设计一致
+- 验证：篡改实证——向 release.yml 末尾注入无 timeout-minutes 的假 job `tamper-job`，旧 any() 守卫 PASS（盲区实证）、新逐 job 守卫 FAIL missing=['tamper-job']（拦截成功），git 还原后 diff 仅测试文件；py_compile 通过；系统 Python（Accio pre-install 3.12.2，含 PyYAML）完整回归 86/86 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8，含 PyYAML 6.0.4）完整回归 86/86 ALL PASS；新守卫输出 missing: [] 确认真实执行未跳过
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②CI 环境无 PyYAML，新逐 job 守卫在 CI 跳过（与既有 yaml 条件守卫同口径），如需 CI 覆盖可把 PyYAML 加入 requirements.txt——属改变 CI 依赖，待用户确认；③本轮仅改测试文件，不影响 ZIP 内容物与 release 产物
+- 状态：PASS

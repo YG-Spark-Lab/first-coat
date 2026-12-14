@@ -214,10 +214,17 @@ def run_workflow_checks():
           and 'upload-artifact@v5' not in rel_uses)
     # 第 42 轮：两个 workflow 均须声明 job 级 timeout-minutes。缺省 360 分钟
     # （docs.github.com workflow-syntax-for-github-actions），挂起任务会占住
-    # runner 与账单分钟数长达 6 小时。按行匹配且排除注释，防回退到无超时状态。
+    # runner 与账单分钟数长达 6 小时。按行匹配，防回退到无超时状态。
+    # 第 51 轮：①清理第 50 轮挂起的死条件——strip 后行首已是
+    # 'timeout-minutes:' 就不可能同时以 '#' 开头，and 后半支恒真；
+    # ②timeout-minutes 是按 job 的语义（StackOverflow/72900262：timeout 只能
+    # 设在 job/step 级、无 workflow 级；zizmor #1023 亦把「每 job 必须有
+    # timeout-minutes」列为静态检查规则）。旧 any() 只要求「至少一个 job」声明：
+    # 当前两文件各只有 1 个 job 故恒真，一旦新增第 2 个 job 忘写超时，守卫照绿、
+    # 新 job 静默回到 360 分钟缺省。逐 job 精确校验见下方 yaml 段；本 any()
+    # 文本守卫保留为无 PyYAML 环境（CI 仅装 requirements.txt，无 PyYAML）的兜底。
     def job_timeout_declared(yaml_text):
         return any(l.strip().startswith('timeout-minutes:')
-                   and not l.strip().startswith('#')
                    for l in yaml_text.splitlines())
     check('ci.yml declares job timeout-minutes', job_timeout_declared(ci))
     check('release.yml declares job timeout-minutes',
@@ -291,6 +298,15 @@ def run_workflow_checks():
     check('release.yml parses, notes steps present',
           'Create release notes' in names
           and 'Upload release notes' in names)
+    # 第 51 轮：timeout-minutes 是按 job 语义——「至少一个 job 有超时」不够，
+    # 每个 job 都必须声明，否则新加的 job 静默使用 360 分钟缺省（占 runner 与
+    # 账单分钟数最长 6 小时）。上方 any() 文本守卫在无 PyYAML 时兜底，此处逐
+    # job 精确校验，ci.yml 与 release.yml 各查一遍（84→86 项）。
+    for wf_name, wf_doc in (('ci.yml', yaml.safe_load(ci)), ('release.yml', d)):
+        missing = [jid for jid, job in wf_doc.get('jobs', {}).items()
+                   if not isinstance(job, dict) or 'timeout-minutes' not in job]
+        check('%s every job declares timeout-minutes' % wf_name,
+              not missing, 'missing: %r' % missing)
 
 
 def run_bilingual_checks():
