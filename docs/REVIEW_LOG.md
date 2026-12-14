@@ -261,3 +261,12 @@
 - 提交：随本轮提交推送 origin/main
 - 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②本轮改动进了 firstcoat.py/firstcoat_en.py 源码，ZIP 重建时自然带上，无需单独处理
 - 状态：PASS
+## 第 42 轮（定时增量优化）— 两个 workflow 均未声明 timeout-minutes，挂起任务最长占 runner 6 小时
+- 方向：CI 资源占用上限（第 40 轮待完善②明确挂起的可选后续；历史 41 轮未覆盖 job 级超时；第 36/37/38/40 轮做了 CI 触发缺口、令牌最小权限、action 版本时效、pip 缓存，均未设超时上限）；开工时 git status 干净、HEAD=origin/main=dc9d601
+- 发现问题：ci.yml 与 release.yml 均无 timeout-minutes——GitHub 缺省 360 分钟，挂起的 job 会占住 runner 并持续消耗私有仓库每月 2000 免费分钟，最长 6 小时才自动取消；第 39 轮 dependabot 每周 PR 进一步提高挂起暴露面
+- 联网核实：docs.github.com workflow-syntax-for-github-actions——jobs.<job_id>.timeout-minutes 缺省 360，到点由 GitHub 自动取消；GitHub 社区 discussion（#4109「360 minutes as default timeout is too large」、#14834）均指认缺省过大、应显式收紧
+- 修复：①ci.yml 的 regression job 加 timeout-minutes: 20（正常数分钟跑完，pip 缓存命中后更短，20 分钟为挂起兜底且留足余量防误杀）；②release.yml 的 verify-and-package job 加 timeout-minutes: 30（CI 全部步骤再加 artifact 上传）；③run_workflow_checks() 新增 2 项按行文本守卫（匹配 timeout-minutes: 行且排除注释行，防回退到无超时状态），68→70 项
+- 验证：系统 Python（含 PyYAML）完整回归 70/70 ALL PASS（含 yaml 条件守卫）；PyYAML 解析两文件结构正确（ci 5 步 timeout=20、release 8 步 timeout=30，均落 job 级）；捆绑 runtime（3.12.8，无 PyYAML）69/69 ALL PASS（yaml 条件项按第 31 轮设计降级跳过）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）
+- 状态：PASS

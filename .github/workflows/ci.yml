@@ -25,6 +25,12 @@ permissions:
 jobs:
   regression:
     runs-on: windows-latest
+    # Default timeout is 360 minutes (docs.github.com workflow-syntax-for-
+    # github-actions): a hung job would hold a runner and burn billable
+    # minutes for up to 6h. This job normally takes a few minutes (the
+    # cached pip install is the slow part), so 20 bounds a hang with
+    # generous headroom while keeping feedback fast.
+    timeout-minutes: 20
     steps:
       # Node 20 was removed from GitHub-hosted runners on 2026-09-23
       # (github.blog/changelog/2026-09-24-node-20-is-no-longer-available-in-

@@ -173,6 +173,16 @@ def run_workflow_checks():
           'checkout@v4' not in rel_uses and 'setup-python@v5' not in rel_uses
           and 'upload-artifact@v4' not in rel_uses
           and 'upload-artifact@v5' not in rel_uses)
+    # 第 42 轮：两个 workflow 均须声明 job 级 timeout-minutes。缺省 360 分钟
+    # （docs.github.com workflow-syntax-for-github-actions），挂起任务会占住
+    # runner 与账单分钟数长达 6 小时。按行匹配且排除注释，防回退到无超时状态。
+    def job_timeout_declared(yaml_text):
+        return any(l.strip().startswith('timeout-minutes:')
+                   and not l.strip().startswith('#')
+                   for l in yaml_text.splitlines())
+    check('ci.yml declares job timeout-minutes', job_timeout_declared(ci))
+    check('release.yml declares job timeout-minutes',
+          job_timeout_declared(text))
     try:
         import yaml
     except ImportError:
