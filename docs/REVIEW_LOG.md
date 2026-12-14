@@ -461,3 +461,14 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件——第 52 轮已定论不在本仓）；②上传/预览端点对 serverPath 的路径归属校验（是否越出上传目录）亦无守卫，可作为后续一轮候选；③本轮改动仅 tests/，不进便携 ZIP
 - 状态：PASS
+
+## 第 62 轮（定时增量优化）— 捆绑 runtime 解释器本体安全债：Python 3.12.8 落后官方 3.12.10–3.12.16 共 7 个含安全修复的版本
+- 方向：CPython 解释器自身的安全基线（第 52/59/60 轮只复核 pip 依赖包，解释器本体从未纳入；开工时 git status 干净、HEAD=origin/main=1f14af6）
+- 发现问题：便携 ZIP 捆绑 runtime 为 Python 3.12.8。python.org 官方声明 3.12.10 为 3.12 系列最后一个完整维护版、其后（3.12.11–3.12.16）为纯安全修复；最新安全版 3.12.16 于 2026-10-26 发布。捆绑 runtime 落后 3.12.9–3.12.16 共 8 个发布，其中 3.12.10–3.12.16 七个版本含安全修复
+- 联网核实：经 OSV.dev API 逐条验证两条 2026 年 PSF 公告——CVE-2026-115557（ssl 模块对已被攻陷的 eMudhra 中间 CA 证书不信任，PSF-2026-46，CVSS 4.0 高危，3.12.0–3.12.15 受影响、3.12.16 修复，OSV 2026-12-13 更新）；CVE-2026-114583（tarfile.tar_filter 可被空名/目录形符号链接绕过、恶意 tar 可写出目标目录，PSF-2026-45，CVSS 4.0 本地向量，同样 3.12.16 修复）。两者均随 3.12.16/3.11.18/3.13.18/3.14.10/3.15.2 五个安全发布修复（blog.python.org 2026-10-26）。另经 PyPI 核实 PyYAML 最新版仍为 6.0.4——requirements-dev.txt 关于 CVE-2026-142207「暂无补丁版」的记录仍然成立，无需改动
+- 暴露面评估：firstcoat.py 不发起出站 TLS（仅 urllib.parse 解析上传文件名）、不使用 tarfile、ctypes 仅做固定 Windows API 调用——正常运行路径下上述 CVE 无可达利用链，实际风险≈0；理论暴露仅在「用该 runtime 执行不可信代码」或「setup_env.bat 经被劫持 TLS 装包」时成立
+- 修复：不擅自改动。重建 runtime 会改变便携 ZIP 交付物，按任务约定列入待完善，与既有 ZIP 重建待办合并执行（重建时以 Python 3.12.16 embeddable 包替换 runtime 并跑 setup_env.bat 重装依赖）
+- 验证：本轮仅改 docs/REVIEW_LOG.md（新增本条目），无代码/脚本行为变更、不进便携 ZIP；改动前系统 Python（3.12.2，PyYAML 6.0.4）完整回归复跑 0 failure(s) ALL PASS，确认基线零回归
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①【本轮新增】捆绑 runtime Python 3.12.8 → 3.12.16（与 ZIP 重建待办合并，需用户确认——改变交付物）；②历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；③CI 的 python-version: '3.11' 浮动解析到 runner 最新 3.11.x（已含 3.11.18 安全修复），无需改动
+- 状态：PASS
