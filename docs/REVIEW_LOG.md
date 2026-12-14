@@ -207,3 +207,12 @@
 - 安全提醒（须用户处理）：该 gho_ token 曾以明文长期存在于搭建区脚本且当前仍有效，应视为已暴露——建议用户尽快在 GitHub 吊销（Settings → Developer settings → OAuth tokens / gh auth logout），后续上传用临时 token 并即设 $env:GITHUB_TOKEN
 - 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认；重建时 upload 需先设 $env:GITHUB_TOKEN 与 $env:GITHUB_RELEASE_ID）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留
 - 状态：PASS
+## 第 36 轮（定时增量优化）— 新增 CI workflow，回归守卫从「仅发版触发」升级为「每次 push/PR 触发」
+- 方向：CI 覆盖缺口（历史 35 轮未覆盖；第 30–35 轮把回归扩到 64 项，但唯一自动触发点是 release.yml 的 tag push）；开工时 git status 干净、HEAD=origin/main=046f8d1
+- 问题：64 项回归守卫（启动器模板一致性 / 脚本换行编码 / workflow 语义 / 中英 token 流零分叉 / 几何水密性）只在推送 v* tag 时才随 release.yml 执行——日常 push 到 main 无任何自动测试，两轮发版之间的提交若引入回归（如再次分叉内嵌启动器模板、误改 release notes 步骤）不会有任何警报，直到下一次发版才暴露
+- 联网核实：GitHub 官方「Control the concurrency of workflows and jobs」与社区实践（starsling/runs-on 汇总）均主张 CI 用 concurrency group + cancel-in-progress: true 取消同 ref 的过期运行，避免 PR 连续提交时排队浪费分钟数
+- 修复：新增 .github/workflows/ci.yml——push 到 main 与 pull_request 触发；windows-latest + Python 3.11（与 release.yml 及 requirements.txt 声明的最低版本一致）；跑 tests/test_regression.py（失败退出码 1，已核实）+ build_variants.py --check-only；concurrency 组按 workflow+ref 取消进行中旧运行。不创建 Release、不上传交付物，与 release.yml 职责正交
+- 验证：捆绑 runtime（3.12.8）PyYAML 解析 ci.yml 通过（name/jobs/concurrency 结构正确）；纯 LF、纯 ASCII，与 release.yml 换行风格一致；run_workflow_checks() 硬编码只查 release.yml，新文件不触发误报；完整回归 64/64 ALL PASS（几何三项 M1/M2/M3 全过）
+- 提交：d3f30e3 已推送 origin/main；该 push 即 CI 的首次真实触发，本机 gh 未登录无法读 Actions 状态，首次运行结果需用户在 Actions 标签页目检一次
+- 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认；重建时 upload 需先设 $env:GITHUB_TOKEN 与 $env:GITHUB_RELEASE_ID）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④gho_ token 吊销（用户操作）；⑤CI 首跑结果目检（Actions 标签页）
+- 状态：PASS
