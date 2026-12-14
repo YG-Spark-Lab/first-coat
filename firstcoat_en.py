@@ -1593,6 +1593,7 @@ document.getElementById('add_film').onchange = function() {
 // Global state
 // ═══════════════════════════════════════════════════════════
 let fileQueue = [];  // [{file, serverPath, name, size, orientation}]
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;  // matches backend MAX_UPLOAD_BYTES (2 GiB): oversized files are blocked client-side without uploading
 const VALID_EXTS = ['.stl','.3mf','.obj','.ply','.gltf','.glb','.step','.stp','.iges','.igs','.dae','.off','.binvox'];
 
 // ═══════════════════════════════════════════════════════════
@@ -1666,6 +1667,10 @@ async function uploadPending() {
     for (let i = 0; i < fileQueue.length; i++) {
         const f = fileQueue[i];
         if (f.serverPath) continue;
+        if (f.file.size > MAX_UPLOAD_BYTES) {
+            if (!f.tooLarge) { f.tooLarge = true; toast('File exceeds the 2 GiB limit, not uploaded: ' + f.name, 'err'); }
+            continue;
+        }
         try {
             const r = await fetch('/api/upload', {
                 method: 'POST',
@@ -2110,13 +2115,15 @@ function renderFileList() {
     // render the file list
     el.innerHTML = fileQueue.map((f, i) => {
         const ready = !!f.serverPath;
+        const stateColor = ready ? '' : (f.tooLarge ? '#f85149' : '#d29922');
+        const stateText = ready ? 'ready' : (f.tooLarge ? 'exceeds 2 GiB limit, not uploaded' : 'not ready (uploading)');
         const isSelected = (i === selectedFileIdx);
         const sizeText = f.size ? (f.size > 1048576 ? (f.size/1048576).toFixed(1)+' MB' : Math.round(f.size/1024)+' KB') : '';
         const gearBtn = `<span class="pm-gear${f.params ? ' on' : ''}" onclick="toggleParamPanel(${i});event.stopPropagation()" title="Set settings for this file only">⚙</span>`;
         const sumText = ready ? paramSummary(f) : '';
         return `<div class="file-item" onclick="selectFile(${i}, event)" style="cursor:pointer${isSelected ? ';border-color:#58a6ff;background:#0d1b2a' : ''}">
             <input type="checkbox" class="file-check"${f.checked !== false ? ' checked' : ''} onclick="event.stopPropagation()" onchange="fileQueue[${i}].checked=this.checked" title="Check the files to include in the run">
-            <span class="name" style="color:${ready ? '' : '#d29922'}" title="${f.name} (${ready ? 'ready' : 'not ready (uploading)'})">${f.name}</span>
+            <span class="name" style="color:${stateColor}" title="${f.name} (${stateText})">${f.name}</span>
             <span class="pm-sum" title="Settings currently used by this file">${sumText}</span>
             <span class="size" title="File size">${sizeText}</span>
             ${gearBtn}

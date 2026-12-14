@@ -325,6 +325,15 @@ def run_workflow_checks():
           and 'self.rfile.read(min(UPLOAD_CHUNK, ln - total))' in fc)
     check('json api body size limit enforced',
           'if ln > MAX_JSON_BODY_BYTES:' in fc)
+    # 第 57 轮：第 56 轮给了服务端 2 GiB 上限，但前端无客户端预检——超限文件仍会
+    # 先发起上传（批量队列里白白拖慢整体）再收到 413。修复：uploadPending 循环在
+    # fetch 前比较 f.file.size，超限直接标 tooLarge 并跳过（不发起请求、只提示一
+    # 次），文件列表以红色区分「超过上限未上传」与黄色「上传中」。锚点取修复行
+    # 独有串（const 前缀+分号为 JS 行独有，与后端 Python 常量行区分），防回退。
+    check('frontend pre-upload size precheck present',
+          'const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;' in fc
+          and 'if (f.file.size > MAX_UPLOAD_BYTES) {' in fc
+          and 'f.tooLarge = true' in fc)
     try:
         import yaml
     except ImportError:

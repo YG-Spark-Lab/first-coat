@@ -414,3 +414,12 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件）；②上传临时目录仍无主动清理（依赖 OS 清理 %TEMP%）；③前端无客户端体积预检——超限文件会先发起请求再收到 413 报错（批量队列中不影响其余文件），可加 f.file.size 前置提示；④本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
 - 状态：PASS
+## 第 57 轮（定时增量优化）— 前端无上传体积预检：超限文件先发起上传再收 413，批量队列白白拖慢
+- 方向：前端上传链路（第 56 轮待完善③明确挂起为本轮候选；历史 56 轮未覆盖前端体积预检；开工时 git status 干净、HEAD=origin/main=0e3b345）
+- 发现问题：第 56 轮给了 /api/upload 服务端 2 GiB 上限（MAX_UPLOAD_BYTES），但前端 uploadPending() 无任何客户端预检——超限文件仍会先发起完整上传（批量队列中拖慢整体、占用本地带宽与服务器分块写盘），直到服务端回 413 才报错。文件列表中该条目一直以黄色「未就绪（上传中）」显示，用户无法区分「上传慢」与「将被拒绝」
+- 联网核实：MDN File.size 与 HTML input file 上传前置校验惯例——客户端体积预检是标准做法，仅用于提前提示，安全边界仍以服务端校验为准（第 56 轮服务端 413 保留不动，前端预检只是 UX 提前量，不构成安全依赖）
+- 修复：①前端新增 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024（与后端常量同值，注释标明同步关系）；②uploadPending() 循环在 fetch 前比较 f.file.size，超限置 f.tooLarge=true 并跳过（不发起请求；toast 只提示一次，后续轮次不再刷屏）；③renderFileList() 用 tooLarge 区分三态——红色 #f85149「超过 2 GiB 上限，未上传」/ 黄色 #d29922「未就绪（上传中）」/ 常态「已就绪」；④firstcoat.py 与 firstcoat_en.py 同步修改（JS 位于内嵌字符串，双语 token 守卫不受影响，人工镜像英文文案）；⑤run_workflow_checks() 新增 1 项守卫（91→92）：锚点取 JS 行独有串（const 前缀+分号，与后端 Python 常量行区分），防回退
+- 验证：py_compile 通过；两版内嵌 JS 提取后 node --check（v22.23.2）语法全过；系统 Python（Accio pre-install 3.12.2，含 PyYAML 6.0.4）完整回归 92/92 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8，PyYAML 6.0.4）完整回归 92/92 ALL PASS；拦截能力实证——删预检行后新守卫 FAIL、还原后全绿；双语 token 同步 zh=11354 en=11354（JS 在字符串内，计数不变符合预期）；行尾核验三文件均纯 CRLF 无裸 LF
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件——第 52 轮已定论不在本仓）；②上传临时目录仍无主动清理（依赖 OS 清理 %TEMP%）；③本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
+- 状态：PASS
