@@ -171,6 +171,47 @@ def run_script_checks():
     check('build_variants runtime size print present', bool(m))
     check('build_variants runtime size not hardcoded',
           bool(m) and not re.search(rb'\d+MB', m.group(1)))
+    # 第 74 轮：docs/images/design/ 三个品牌资产脚本（compose_brand /
+    # compose_og / embed_favicon）的 repo 根定位只上跳两级（'..', '..'），而
+    # 脚本位于 docs/images/design/（三级深），实际落在 docs/——所有 assets/
+    # 输入指向不存在的 docs/assets/，三脚本自首次提交（34fd725）起即不可运行
+    # （FileNotFoundError）。og-image.png 里的仓库地址也因此停在无 owner 的
+    # 占位值 github.com/first-coat，真实 remote 是 YG-Spark-Lab/first-coat。
+    # 守卫一（功能性）：按各脚本源码的 os.path.join(dirname(abspath(__file__)),
+    # '..'×N) 实际解析根目录并断言 == 本仓 ROOT，防 '..' 数量回退。
+    # 守卫二（锚点）：compose_og.py 的仓库地址必须带 owner，且全文不得再出现
+    # 裸 github.com/first-coat（该子串在正确写法中不存在，不会误判）。
+    for _script, _anchor in (('compose_brand.py', 'assets/logo.png'),
+                             ('compose_og.py', 'assets/banner_raw.png'),
+                             ('embed_favicon.py', 'firstcoat.py')):
+        _p = os.path.join(ROOT, 'docs', 'images', 'design', _script)
+        with open(_p, encoding='utf-8') as _f:
+            _src = _f.read()
+        _m = re.search(r"os\.path\.join\(\s*os\.path\.dirname\(\s*"
+                       r"os\.path\.abspath\(__file__\s*\)\s*\)"
+                       r"((?:\s*,\s*'[^']*')*)\s*\)", _src)
+        check('%s repo-root join present' % _script, bool(_m))
+        _ups = _m.group(1).count("'..'") if _m else 0
+        _root = os.path.abspath(
+            os.path.join(ROOT, 'docs', 'images', 'design', *['..'] * _ups))
+        check('%s repo root resolves to repo root' % _script,
+              _root == ROOT, 'ups=%d resolved=%s' % (_ups, _root))
+        check('%s input anchor exists' % _script,
+              os.path.isfile(os.path.join(ROOT, _anchor)))
+    with open(os.path.join(ROOT, 'docs', 'images', 'design',
+                           'compose_og.py'), encoding='utf-8') as _f:
+        _og_src = _f.read()
+    check('compose_og.py repo URL carries owner',
+          'github.com/YG-Spark-Lab/first-coat' in _og_src
+          and 'github.com/first-coat' not in _og_src)
+    # 守卫三：GitHub 社交预览图官方上限 1 MB（docs.github.com social-media-
+    # preview），超限则无法在仓库设置中上传；1200x600 满足其 640x320 最低尺寸。
+    _og_png = os.path.join(ROOT, 'assets', 'og-image.png')
+    check('og-image.png within GitHub 1MB social-preview limit',
+          os.path.isfile(_og_png)
+          and os.path.getsize(_og_png) < 1024 * 1024,
+          '%d bytes' % (os.path.getsize(_og_png)
+                        if os.path.isfile(_og_png) else -1))
 
 
 def run_workflow_checks():

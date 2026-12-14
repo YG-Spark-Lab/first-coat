@@ -3,7 +3,7 @@
 from PIL import Image, ImageDraw, ImageFont
 import base64, io, os
 
-repo = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+repo = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 
 # 1) favicon 64x64 from logo, save + base64 for single-file embed
 logo = Image.open(os.path.join(repo, 'assets', 'logo.png')).convert('RGB')

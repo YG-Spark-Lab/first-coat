@@ -2,7 +2,7 @@
 """Embed favicon (base64 data URI) into firstcoat.py: <link> in head + header logo img."""
 import io, os
 
-repo = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+repo = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 b64 = open(os.path.join(repo, 'assets', 'favicon_b64.txt')).read().strip()
 data_uri = 'data:image/png;base64,' + b64
 
