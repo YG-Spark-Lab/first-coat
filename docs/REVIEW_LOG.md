@@ -330,3 +330,14 @@
  - 提交：见本轮 git log（已推送 origin/main）
  - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②新发现：.gitattributes 的 *.bat/*.ps1 CRLF 策略（第 27/30/32 轮立下）无永久守卫，该文件若被删/改，bat 行尾隐患会静默回归——下轮候选；③本轮仅改测试文件，不影响 ZIP 内容物与 release 产物
  - 状态：PASS
+
+
+## 第 49 轮（定时增量优化）— .gitattributes 的 CRLF 策略无永久守卫，被删/改后 bat 行尾隐患会静默回归
+ - 方向：.gitattributes 行尾策略的守卫缺口（历史 48 轮未覆盖；第 48 轮待完善②明确挂起为本轮候选）；开工时 git status 干净、HEAD=origin/main=4054f42
+ - 发现问题：run_script_checks() 对 9 个 .bat/.ps1 逐文件守卫「无 BOM/纯 CRLF/纯 ASCII」，但查的是「本仓当前文件」——本机构建机恒为 CRLF 故恒绿。真正让任意克隆者在任何 core.autocrlf 设置下都拿到 CRLF 的是 .gitattributes 的 `*.bat text eol=crlf` / `*.ps1 text eol=crlf` 两行策略。若该文件被删或 eol 行被改（例如误当无用配置清理），他人机器（core.autocrlf=false）checkout 即得 LF，cmd.exe 的 LF 批处理解析隐患（第 27/30 轮记录的 label/括号块问题）与 PowerShell LF 签名块隐患（第 32 轮）会静默回归，而本仓 81 项守卫全部照绿——守卫套件对策略文件本身完全失明
+ - 联网核实：①docs.github.com「Configuring Git to handle line endings」官方确认 `text eol=crlf` 即"checkout 时强制转 CRLF，用于必须 CRLF 的文件"，与本仓策略逐字一致；②rehansaeed.com《.gitattributes Best Practices》明确 `*.bat text eol=crlf` is mandatory；③Stack Overflow/aleksandrhovhannisyan.com 确认 eol 属性隐含 text，且策略文件变更/丢失是行尾问题静默回归的经典坑（修复需 git add --renormalize）。另核实本仓无 .cmd 文件，策略无需覆盖
+ - 修复：run_script_checks() 末尾新增 3 项守卫（81→84）：①.gitattributes present（存在且非空；用 os.path.isfile 预检后读，避免文件缺失时 open 直接抛异常拖垮整个套件，而是干净 FAIL 该项）；②含字面量 `*.bat text eol=crlf`；③含字面量 `*.ps1 text eol=crlf`。锚点取策略文件独有行，风格与第 43/44/47 轮守卫一致（防过宽误判）。已核实 .gitattributes 被 git 跟踪（git ls-files 命中），策略会随仓库传播
+ - 验证：拦截能力实证——真实文件 bat 锚点 True；将 bat 行篡改为 `*.bat text` 后锚点 False（守卫会红）、ps1 锚点不受影响（两守卫独立）；系统 Python（Accio pre-install 3.12.2，含 PyYAML）完整回归 84/84 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8，含 PyYAML 6.0.4）完整回归 84/84 ALL PASS
+ - 提交：6db3727 已推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+ - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②第 47 轮新发现的 README 下载表硬编码 v1.0.0 资产名（4 处）仍待用户确认 tag 策略后联动修改——属改变交付物；③本轮仅改测试文件，不影响 ZIP 内容物与 release 产物
+ - 状态：PASS
