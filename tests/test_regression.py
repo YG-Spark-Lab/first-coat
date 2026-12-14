@@ -148,6 +148,16 @@ def run_workflow_checks():
     check('release.yml no double-v asset name',
           'FirstCoat-v$ref' not in text
           and 'FirstCoat-v${{ github.ref_name }}' not in text)
+    # 第 37 轮：两个 workflow 均须显式声明最小权限（GitHub secure-use 指南）。
+    # 缺省 GITHUB_TOKEN 继承仓库级权限（通常含写），CI 只需读、发版只需读+artifact。
+    check('release.yml declares least-privilege permissions',
+          'permissions:' in text
+          and 'contents: read' in text and 'actions: write' in text)
+    ci_path = os.path.join(ROOT, '.github', 'workflows', 'ci.yml')
+    with open(ci_path, encoding='utf-8') as f:
+        ci = f.read()
+    check('ci.yml declares least-privilege permissions',
+          'permissions:' in ci and 'contents: read' in ci)
     try:
         import yaml
     except ImportError:

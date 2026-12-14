@@ -5,6 +5,14 @@ on:
     tags:
       - 'v*'
 
+# Least-privilege GITHUB_TOKEN (GitHub secure-use guidance): read contents
+# for checkout/tests, write artifacts for the source package and notes.
+# Without an explicit block the token inherits the repo-wide default, which
+# typically includes write access (docs.github.com/en/actions/security).
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   verify-and-package:
     runs-on: windows-latest

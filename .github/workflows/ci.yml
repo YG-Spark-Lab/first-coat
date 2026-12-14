@@ -15,6 +15,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Least-privilege GITHUB_TOKEN (GitHub secure-use guidance): this job only
+# reads the repo and runs tests - it never pushes or uploads artifacts.
+# Without an explicit block the token inherits the repo-wide default, which
+# typically includes write access (docs.github.com/en/actions/security).
+permissions:
+  contents: read
+
 jobs:
   regression:
     runs-on: windows-latest
