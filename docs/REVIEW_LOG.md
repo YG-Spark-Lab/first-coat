@@ -424,3 +424,11 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件——第 52 轮已定论不在本仓）；②上传临时目录仍无主动清理（依赖 OS 清理 %TEMP%）；③本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
 - 状态：PASS
+## 第 58 轮（定时增量优化）— 上传临时目录无主动清理：三轮挂起项落地，启动时清理超 24h 遗留
+- 方向：上传链路资源回收（第 55/56/57 轮待完善②连续三轮挂起为本轮候选；历史 57 轮未覆盖临时目录生命周期；开工时 git status 干净、HEAD=origin/main=51336f0）
+- 发现问题：/api/upload 每次用 mkdtemp(prefix='firstcoat_') 在 %TEMP% 建唯一子目录落盘，生成完成后不删原文件（供复跑/重试），此后无任何主动清理，只能依赖 OS 对 %TEMP% 的清理策略。Windows 的 %TEMP% 并不保证及时清理（尤其系统盘紧张或组策略禁用时），长期使用会累积大量 firstcoat_* 目录（每个可达 2 GiB 上限），静默占满磁盘
+- 联网核实：①docs.python.org/3/library/tempfile.html——mkdtemp 创建的目录由调用方负责清理；②CPython issue 19643 / GH-63842——Windows 下 shutil.rmtree 遇只读文件会失败，通行做法是 onerror 钩子清只读位后重试；③StackOverflow/1889597 佐证同一结论。年龄阈值取 24h：远大于单次使用会话时长，保证正在使用的上传不被误删
+- 修复：①前缀提为常量 UPLOAD_TMP_PREFIX（mkdtemp 与清理共用同一来源，防两边漂移），新增 UPLOAD_TMP_MAX_AGE = 24*3600；②新增 _cleanup_stale_uploads()：扫 %TEMP% 下 firstcoat_* 目录，年龄取目录自身与其中文件的最新 mtime，超 24h 才删；onerror 清只读位重试（CPython issue 19643），被进程占用的文件静默跳过留待下轮；任何异常不阻断启动；③main() 启动时调用一次；④firstcoat.py 与 firstcoat_en.py 逻辑 token 级同步（第 33 轮双语守卫约束，注释各用各语言）；⑤run_workflow_checks() 新增 1 项守卫（92→93），锚点取常量定义、函数定义与 main() 调用行（含缩进精确匹配，注释掉/删除均不命中）；第 55 轮 mkdtemp 守卫锚点同步更新为常量形态
+- 验证：py_compile 两版通过；功能实证——手工造 25h 旧目录（含文件 utime 回拨）+ 新目录 + 非本工具目录，清理后仅旧目录被删（stale removed=True / fresh kept=True / other kept=True）；拦截能力实证——注释掉 main() 调用与整行删除调用两种方式均使新守卫 FAIL，还原后恢复 PASS；系统 Python（3.12.2，PyYAML 6.0.4）完整回归 93/93 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8）完整回归 93/93 ALL PASS；双语 token 同步通过；三文件行尾核验纯 CRLF 无裸 LF
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、捆绑 runtime openpyxl 残留、gho_ token 吊销、CI 目检因 gh 未登录仍待、160/161 层索引越界待用户指明文件——第 52 轮已定论不在本仓）；②清理只在启动时执行一次，长期不重启的实例不会清理运行期间产生的目录——可接受的取舍（运行期目录可能正被使用），如需可再加定时线程；③本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上

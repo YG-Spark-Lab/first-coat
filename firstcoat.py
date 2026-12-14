@@ -10,6 +10,7 @@ FirstCoat — 首层附着膜生成器 v1.0.0 (Web UI)
 MIT License. Copyright (c) 2026 YG-Spark-Lab
 """
 import os, sys, json, threading, queue, webbrowser, time, tempfile, urllib.parse
+import shutil, stat
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
@@ -53,6 +54,8 @@ OUTPUT_FORMATS = ['stl', '3mf', 'obj', 'ply', 'gltf', 'off', 'dae']
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024   # 2 GiB：远大于常见 STL/3MF 网格，足以拦截异常请求
 MAX_JSON_BODY_BYTES = 16 * 1024 * 1024      # 16 MiB：其余 JSON 端点请求体上限（前端参数体不足 1 KB）
 UPLOAD_CHUNK = 1024 * 1024                  # 1 MiB 分块落盘步长，上传内存占用恒定
+UPLOAD_TMP_PREFIX = 'firstcoat_'             # 上传临时目录前缀：mkdtemp 与启动清理共用同一常量
+UPLOAD_TMP_MAX_AGE = 24 * 3600               # 遗留上传目录清理阈值：24 小时（秒）
 
 # 打印朝向预设
 ORIENTATIONS = {
@@ -3526,7 +3529,7 @@ class Handler(BaseHTTPRequestHandler):
             # 唯一子目录隔离同名上传：批量队列里不同文件夹的同名文件若共用 %TEMP% 根下
             # 同名路径会互相覆盖——两条目拿到同一 serverPath，预览/生成/缓存键（含路径）
             # 全部串号。mkdtemp 目录唯一且文件名保留（输出名派生自 Path(inp).stem）。
-            tmp_path = os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)
+            tmp_path = os.path.join(tempfile.mkdtemp(prefix=UPLOAD_TMP_PREFIX), raw_name)
             # 分块落盘：整包 rfile.read(ln) 会把超大文件全量入内存（可致 OOM），
             # 分块后无论声明体积多大，内存占用恒为一个块。
             total = 0
@@ -3763,10 +3766,53 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
 
+def _cleanup_stale_uploads():
+    """启动时清理 %TEMP% 下遗留的上传临时目录（前缀 firstcoat_）。
+
+    /api/upload 每次用 mkdtemp 建唯一子目录，生成完成后不删原文件（供复跑/
+    重试），此前只能等 OS 清理 %TEMP%。这里启动时主动清一次：年龄取目录自身
+    与其中文件的最新 mtime，阈值内（可能正在使用的）不碰；Windows 下 rmtree
+    遇只读文件会失败（CPython issue 19643），onerror 清只读位后重试；被进程
+    占用的文件静默跳过，留待下轮启动再清。任何异常都不阻断服务启动。"""
+    now = time.time()
+    try:
+        entries = list(os.scandir(tempfile.gettempdir()))
+    except OSError:
+        return
+    for ent in entries:
+        if not ent.name.startswith(UPLOAD_TMP_PREFIX):
+            continue
+        d = ent.path
+        try:
+            if not os.path.isdir(d):
+                continue
+            newest = os.path.getmtime(d)
+            with os.scandir(d) as subs:
+                for sub in subs:
+                    try:
+                        newest = max(newest, sub.stat().st_mtime)
+                    except OSError:
+                        pass
+            if now - newest < UPLOAD_TMP_MAX_AGE:
+                continue
+
+            def _onerror(func, path, exc_info):
+                try:
+                    os.chmod(path, stat.S_IWRITE)
+                    func(path)
+                except OSError:
+                    pass
+
+            shutil.rmtree(d, onerror=_onerror)
+        except OSError:
+            continue
+
+
 def main():
     print(f"FirstCoat v{VERSION} — 首层附着膜生成器")
     print(f"打开浏览器: http://localhost:{PORT}")
     print(f"按 Ctrl+C 停止服务")
+    _cleanup_stale_uploads()  # 启动清理：超 24h 的遗留上传临时目录
     try:
         httpd = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     except OSError as e:

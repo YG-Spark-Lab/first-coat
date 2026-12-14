@@ -11,6 +11,7 @@ replacing a raft.
 Extras: print orientation presets, model info panel, batch processing, multi-format export.
 """
 import os, sys, json, threading, queue, webbrowser, time, tempfile, urllib.parse
+import shutil, stat
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
@@ -56,6 +57,8 @@ OUTPUT_FORMATS = ['stl', '3mf', 'obj', 'ply', 'gltf', 'off', 'dae']
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024   # 2 GiB: far above common STL/3MF meshes, enough to block bogus requests
 MAX_JSON_BODY_BYTES = 16 * 1024 * 1024      # 16 MiB: request body cap for the other JSON endpoints (frontend sends <1 KB)
 UPLOAD_CHUNK = 1024 * 1024                  # 1 MiB streaming step, upload memory stays constant
+UPLOAD_TMP_PREFIX = 'firstcoat_'             # upload temp dir prefix: shared by mkdtemp and startup cleanup
+UPLOAD_TMP_MAX_AGE = 24 * 3600               # stale upload dir cleanup threshold: 24 hours (seconds)
 
 # Print orientation presets
 ORIENTATIONS = {
@@ -3628,7 +3631,7 @@ class Handler(BaseHTTPRequestHandler):
             # queue entries then share one serverPath, so preview/generation/cache key
             # (which includes the path) all cross-wire. mkdtemp gives a unique dir while
             # keeping the file name (output name derives from Path(inp).stem).
-            tmp_path = os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)
+            tmp_path = os.path.join(tempfile.mkdtemp(prefix=UPLOAD_TMP_PREFIX), raw_name)
             # Stream to disk in chunks: a single rfile.read(ln) would load the whole
             # oversized file into memory (possible OOM); chunked writes keep memory
             # bounded to one chunk regardless of the declared size.
@@ -3868,10 +3871,56 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
 
+def _cleanup_stale_uploads():
+    """Remove leftover upload temp dirs (prefix firstcoat_) from %TEMP% at startup.
+
+    /api/upload creates a unique mkdtemp subdir per upload and keeps the
+    original file after generation (for re-runs/retries); previously only the
+    OS %TEMP% cleanup removed them. Age is the newest mtime of the dir and its
+    contents — anything within the threshold (possibly in use) is left alone;
+    on Windows rmtree fails on read-only files (CPython issue 19643), so the
+    onerror hook clears the read-only bit and retries; files locked by a
+    process are skipped silently for the next startup. Never blocks startup.
+    """
+    now = time.time()
+    try:
+        entries = list(os.scandir(tempfile.gettempdir()))
+    except OSError:
+        return
+    for ent in entries:
+        if not ent.name.startswith(UPLOAD_TMP_PREFIX):
+            continue
+        d = ent.path
+        try:
+            if not os.path.isdir(d):
+                continue
+            newest = os.path.getmtime(d)
+            with os.scandir(d) as subs:
+                for sub in subs:
+                    try:
+                        newest = max(newest, sub.stat().st_mtime)
+                    except OSError:
+                        pass
+            if now - newest < UPLOAD_TMP_MAX_AGE:
+                continue
+
+            def _onerror(func, path, exc_info):
+                try:
+                    os.chmod(path, stat.S_IWRITE)
+                    func(path)
+                except OSError:
+                    pass
+
+            shutil.rmtree(d, onerror=_onerror)
+        except OSError:
+            continue
+
+
 def main():
     print(f"FirstCoat v{VERSION} — First-Layer Adhesion Film Generator")
     print(f"Open your browser at: http://localhost:{PORT}")
     print(f"Press Ctrl+C to stop the server")
+    _cleanup_stale_uploads()  # startup cleanup: upload temp dirs older than 24h
     try:
         httpd = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     except OSError as e:

@@ -310,7 +310,7 @@ def run_workflow_checks():
     with open(fc_path, encoding='utf-8') as f:
         fc = f.read()
     check('upload temp file isolated in unique mkdtemp dir',
-          "os.path.join(tempfile.mkdtemp(prefix='firstcoat_'), raw_name)" in fc)
+          "os.path.join(tempfile.mkdtemp(prefix=UPLOAD_TMP_PREFIX), raw_name)" in fc)
     # 第 56 轮：/api/upload 曾无体积上限且 rfile.read(ln) 整包入内存——恶意/异常的
     # 超大 Content-Length 可直接打爆内存（OOM），其余 JSON 端点同一模式同样暴露。
     # 修复三点：Content-Length 超限前置 413（不读包体、置 close_connection）、
@@ -334,6 +334,17 @@ def run_workflow_checks():
           'const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;' in fc
           and 'if (f.file.size > MAX_UPLOAD_BYTES) {' in fc
           and 'f.tooLarge = true' in fc)
+    # 第 58 轮：上传临时目录（mkdtemp prefix=firstcoat_）曾无主动清理，只能等 OS
+    # 清 %TEMP%——长期使用的机器会越积越多。启动时 _cleanup_stale_uploads() 清理
+    # 超过 24h 的遗留目录：年龄取目录与内容的最新 mtime（阈值内不碰正在使用的），
+    # Windows 只读文件由 onerror 清位重试（CPython issue 19643），被占用文件静默
+    # 跳过。前缀提为常量 UPLOAD_TMP_PREFIX，mkdtemp 与清理共用同一来源。锚点取
+    # 常量定义、清理函数与启动调用独有串，防回退到无清理。
+    check('stale upload temp dirs cleaned at startup',
+          'UPLOAD_TMP_MAX_AGE = 24 * 3600' in fc
+          and 'def _cleanup_stale_uploads():' in fc
+          and '    _cleanup_stale_uploads()' in fc  # main() 调用行（含缩进，注释掉/删除均不命中）
+          and 'shutil.rmtree(d, onerror=_onerror)' in fc)
     try:
         import yaml
     except ImportError:
