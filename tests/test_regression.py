@@ -149,6 +149,17 @@ def run_workflow_checks():
     check('release.yml no double-v asset name',
           'FirstCoat-v$ref' not in text
           and 'FirstCoat-v${{ github.ref_name }}' not in text)
+    # 第 47 轮：notes 模板须与文档化 Release 策略同源（docs/github-research.md
+    # 「Release 策略」：功能列表+下载+已知问题；资产 = 便携 ZIP + 源码 zip +
+    # SHA256SUMS.txt）。此前模板只列 4 个便携 ZIP 且笼统一句描述——下载者分不出
+    # full 与 STL-only，source zip 漏列，每次发版还需手写骨架。锚点取模板独有
+    # 字符串（注释与其他步骤均不含），避免第 43/44 轮式过宽误判。
+    check('release.yml notes lists source zip',
+          'first-coat-$ref-source.zip' in text)
+    check('release.yml notes distinguishes full vs STL-only editions',
+          'full edition' in text and 'STL-only edition' in text)
+    check('release.yml notes has Highlights and Known issues sections',
+          '## Highlights' in text and '## Known issues' in text)
     # 第 37 轮：两个 workflow 均须显式声明最小权限（GitHub secure-use 指南）。
     # 缺省 GITHUB_TOKEN 继承仓库级权限（通常含写），CI 只需读、发版只需读+artifact。
     check('release.yml declares least-privilege permissions',

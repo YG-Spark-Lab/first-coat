@@ -101,17 +101,37 @@ jobs:
           # so the attached ZIPs match these links (the tag is the single source
           # of truth for the release version).
           $ref = $env:GITHUB_REF_NAME  # already includes the leading 'v' (tag is v*)
+          # Template mirrors the documented release strategy (docs/github-research.md
+          # "Release 策略"): highlights + downloads + known issues, listing every
+          # documented asset (4 portable editions + source zip + SHA256SUMS.txt).
+          # Filenames must match build_variants.py output exactly: GitHub turns an
+          # exact filename mention in the release body into a download link.
+          # PowerShell expanding here-string: $ref expands, so keep no literal 'v'
+          # before it (no-double-v guard) and no backticks (escape char in @"..."@).
           $notes = @"
+          ## Highlights
+
+          <!-- maintainer: bullet the features/fixes new since the previous release, then delete this comment -->
+
           ## Downloads
 
-          Portable editions (bundled runtime, unzip & double-click):
+          Portable editions (bundled runtime, unzip & double-click run.bat):
 
-          - FirstCoat-$ref-win64-full-zh-CN.zip
-          - FirstCoat-$ref-win64-STL-only-zh-CN.zip
-          - FirstCoat-$ref-win64-full-en-US.zip
-          - FirstCoat-$ref-win64-STL-only-en-US.zip
+          - FirstCoat-$ref-win64-full-zh-CN.zip - full edition (all 13 input formats), Chinese UI
+          - FirstCoat-$ref-win64-full-en-US.zip - full edition (all 13 input formats), English UI
+          - FirstCoat-$ref-win64-STL-only-zh-CN.zip - STL-only edition (.stl input only), Chinese UI
+          - FirstCoat-$ref-win64-STL-only-en-US.zip - STL-only edition (.stl input only), English UI
 
-          Portable ZIPs with bundled runtime are built locally via build_variants.py and attached to the release by the maintainer.
+          Source and checksums:
+
+          - first-coat-$ref-source.zip - repository snapshot (build from source)
+          - SHA256SUMS.txt - SHA-256 checksums of all assets above
+
+          All assets are built locally via build_variants.py and attached to the release by the maintainer.
+
+          ## Known issues
+
+          <!-- maintainer: list known limitations of this release, then delete this comment -->
           "@
           [IO.File]::WriteAllText("release-notes.md", $notes, [Text.UTF8Encoding]::new($false))
         shell: pwsh

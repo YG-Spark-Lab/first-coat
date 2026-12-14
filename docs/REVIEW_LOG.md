@@ -309,3 +309,13 @@
  - 提交：811185e 已推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
  - 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②160/161 层索引越界问题仍未定位，需用户指明文件/程序；③本轮为纯文档+守卫改动，不影响 ZIP 内容物（README 在 source artifact 内，下次发版自然带上）
  - 状态：PASS
+
+## 第 47 轮（定时增量优化）— release notes 模板与文档化 Release 策略脱节：漏源码包、不区分变体、无功能/已知问题骨架
+ - 方向：release notes 语义（历史 46 轮未覆盖；第 31 轮修 notes 空操作与双 v 资产名、第 45 轮修版本号单一事实源，均保证 notes「自身」正确，但未核对 notes 与 docs/github-research.md「Release 策略」的口径一致性）；开工时 git status 干净、HEAD=origin/main=038c38f
+ - 发现问题：docs/github-research.md:129-136 明确 Release 资产 = 便携 ZIP + 源码 zip + SHA256SUMS.txt、notes 应含功能列表+截图+已知问题；release.yml 的 notes 模板却只列 4 个便携 ZIP 且笼统一句「Portable editions (bundled runtime, unzip & double-click)」——①full（13 种输入格式）与 STL-only（只收 STL）混在同一句描述下，下载者无法选型（README 双版均明确区分两种变体）；②build_variants.py 确实产出 first-coat-v{V}-source.zip（第 9 轮核定 dist 5/5 资产），notes 漏列；③无 Highlights/Known issues 骨架，维护者每次发版手写易漏
+ - 联网核实：docs.github.com「Managing releases in a repository」确认 release notes 为自由 Markdown（HTML 注释可作占位提示且不渲染）；正文精确提及资产名自动变下载链接为既有行为（本仓第 31/45 轮设计已依赖此前提，本轮新增行与 build_variants.py 输出逐字一致，未引入新前提）
+ - 修复：①release.yml notes 模板重写——加 Highlights 与 Known issues 占位骨架（HTML 注释提示维护者填充后删除），4 个便携 ZIP 各自标注 full/STL-only 与输入格式/语言，补列 first-coat-$ref-source.zip 与 SHA256SUMS.txt；②run_workflow_checks() 新增 3 项守卫（78→81）：notes 必含 source zip 行、必区分 full edition 与 STL-only edition、必含 ## Highlights 与 ## Known issues——锚点均取模板独有字符串，避免第 43/44 轮式过宽误判
+ - 验证：系统 Python（Accio pre-install 3.12.2，含 PyYAML）完整回归 81/81 ALL PASS（78 原有 + 3 新增）；FirstFlood_v1.3 捆绑 runtime（3.12.8，含 PyYAML 6.0.4）完整回归 81/81 ALL PASS
+ - 提交：见本轮 git log（已推送 origin/main）
+ - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②新发现：README 双版下载表链接硬编码 v1.0.0 资产名（releases/latest/download/FirstCoat-v1.0.0-...），发 v1.0.1 时须同步改 4 处链接，否则 latest 下载 404——与 tag 策略联动，属改变交付物，待用户确认；③本轮仅改 workflow 模板与守卫，不影响 ZIP 内容物
+ - 状态：PASS
