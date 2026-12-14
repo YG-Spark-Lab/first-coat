@@ -225,3 +225,12 @@
 - 提交：25e2430 已推送 origin/main
 - 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认；重建时 upload 需先设 $env:GITHUB_TOKEN 与 $env:GITHUB_RELEASE_ID）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④gho_ token 吊销（用户操作，仍有效）；⑤CI 首跑结果目检（本机 gh 未登录，Actions 标签页待用户目检）
 - 状态：PASS
+## 第 38 轮（定时增量优化）— workflow 整体停留在 Node 20 时代 action，9 月起 CI/发版流已无法启动
+- 方向：action 运行时时效（历史 37 轮未覆盖；第 18/31/36/37 轮查了 YAML 语法、notes 语义、CI 触发缺口、令牌最小权限，均未核对 action 主版本与 GitHub 托管 runner 的运行时兼容性）；开工时 git status 干净、HEAD=origin/main=5a55be7
+- 发现问题：ci.yml 与 release.yml 使用的 actions/checkout@v4、actions/setup-python@v5、actions/upload-artifact@v4 全部运行在 Node 20。GitHub 已于 2026-09-23 从托管 runner 移除 Node 20（最终通告，ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION 临时豁免也不再可用）——这些 action 自当日起在 github.com 托管 runner 上无法启动。第 36 轮遗留的「CI 首跑目检」必然失败，tag 发版流同样瘫痪
+- 联网核实：①github.blog/changelog/2026-09-24-node-20-is-no-longer-available-in-github-actions（官方最终通告）；②actions/setup-python releases——v6.0.0（2025-09-03）为 node24 迁移版，要求 runner v2.327.1+（GitHub 托管 runner 已满足）；③actions/upload-artifact releases——v6.0.0（2025-12-12）起默认 node24，v5 默认仍 node20；④versyka 弃用汇总表（逐条链接 GitHub 官方来源）交叉印证映射 checkout v4→v5、setup-python v5→v6、upload-artifact v4→v6。遵循「跳到能跑 Node 24 的最低主版本」原则，不追最新（checkout v7/setup-python v7/upload-artifact v7 存在但非必要）
+- 修复：①ci.yml：checkout@v4→v5、setup-python@v5→v6；②release.yml：checkout@v4→v5、setup-python@v5→v6、upload-artifact@v4→v6（2 处）；③两文件各加注释记录移除日期与官方 changelog 链接，防止后人不明就里改回；④run_workflow_checks() 新增 2 项守卫（66→68 项），只扫描 uses: 行——首版全文匹配曾误报本轮自己加的注释，改为行级过滤后注释可继续保留旧版本号作说明
+- 验证：捆绑 runtime（3.12.8）完整回归 68/68 ALL PASS（66 原有 + 2 新增）；PyYAML 解析两文件步骤序列正确（ci 5 步、release 8 步）；提交 blob 二进制核验纯 LF、workflow 纯 ASCII
+- 提交：c76d24c 已推送 origin/main（5a55be7..c76d24c）
+- 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认；重建时 upload 需先设 $env:GITHUB_TOKEN 与 $env:GITHUB_RELEASE_ID）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④gho_ token 吊销（用户操作，仍有效）；⑤CI 目检——本轮修复本身会再次触发 CI，若 Actions 转绿即证明修复生效（本机 gh 未登录，仍需用户目检一次）
+- 状态：PASS
