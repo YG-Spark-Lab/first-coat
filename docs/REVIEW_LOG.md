@@ -744,3 +744,14 @@
 - 提交：随本轮提交推送 origin/main；守卫在 tests/ 内，CI 既有「Regression suite」步骤自动覆盖，workflow 无需改动
 - 待完善：①v1.0.1 发布清单不变（捆绑 runtime 3.12.8→3.12.16、openpyxl 残留清理、归档 dist/、README 8 处下载链接与 verify_zip/rebuild_src 版本口径同步、重建 4 个 ZIP+SHA256SUMS 并重传需用户当场点头）；②CI 首跑目检仍待（gh 未登录，已积 90124ad、2f4b76b 与本轮共三次推送）；③README 中 `docs/screenshots/` 两处目录型链接（GitHub 正常、本地需文件管理器解析）刻意保留；④docs/REVIEW_LOG.md 示例片段 `<img src="x">` 属散文内嵌代码，守卫按「只取 markdown 链接 + 剔代码」天然豁免，已实证零误报；⑤残留「3.4」的原本含义待用户回报，如需保留则补单位；⑥本轮改动仅 README 双版与 tests/，不进四个便携 ZIP，随 v1.0.1 源码包自然带上
 - 状态：PASS
+
+## 第 90 轮（定时增量优化）— 源码包清单与 git 跟踪状态从未对账：构建机杂物会随源码包出厂
+- 方向：源码包完整性的「混出」面（第 85 轮修 release.yml artifact 漏列、第 86 修祖先目录名误伤成空包，均为「该进的没进」；反向的「不该进的混进」——源码 zip 按磁盘 rglob 枚举，任何未被排除名单与 .gitignore 覆盖的未跟踪文件都会整包带走——前 89 轮从未与 git 跟踪状态对账；开工时 git status 干净、HEAD=origin/main=d9164b8）
+- 发现问题：iter_source_files 是磁盘遍历而非 git ls-files 派生。当前仓实测清单 68 文件恰好全部被跟踪（tracked=70，差额为 skip_names 刻意排除项），但属巧合而非纪律：本仓排障/篡改实证流程高频产生临时文件与备份（各轮日志均有「从备份还原」记录），只要构建机上残留一个未跟踪杂物，v1.0.1 重建就会把它打进 first-coat-vX-source.zip 发给用户；平台侧无兜底——第 85 轮已实证 upload-artifact 对部分缺失/多余静默
+- 联网核实：打包界对「可发布物应由版本控制清单派生」口径一致——git-scm 官方 git-archive 文档（只导出被跟踪的 tree，天然不带工作区杂物）、Git Archive 实务教程（xianmin.org 2025-04：自动排除 .git/ 与未跟踪/忽略文件）、drevops/git-artifact（以 tracked 文件为打包边界）；npm pack 有 git 时只发被跟踪文件属同一实践。磁盘扫描做打包清单是已知反模式；本仓因源码包内无 git 仍需磁盘遍历，故以守卫对账为最小改动方案
+- 修复：test_regression.py 新增 2 项守卫（168→170）：①源码包写入循环必须逐字经由共享过滤函数，防后人旁路另起枚举使守卫落后于实现；②git 可用时 iter_source_files 清单每个文件都必须在 git ls-files 内，命中未跟踪杂物逐项点名；无 git（源码包内跑测试）按第 89 轮同口径降级跳过。只调用 git ls-files（只读、不写、不联网）；完整锚点串不出现在新增注释（第 79 轮教训）
+- 验证：A) 现仓清单对账零杂物（68/68 tracked），新守卫首跑即绿；B) 灵敏度实证一——植入未跟踪文件 tests/_round90_probe.txt 恰 1 项 FAIL 并点名该文件，删除后复零；C) 灵敏度实证二——main 写入循环篡为内联 rglob 恰 1 项锚点守卫 FAIL 且退出码 1，从备份按字节还原并核对 SHA256=5eaf908d24a80a8b（与第 86 轮登记值一致，未用 git checkout，沿用第 64/72 轮口径）；D) 双环境完整回归 170/170 ALL PASS（系统 Python 3.12.2 与捆绑 runtime 3.12.8），[PASS] 行实测计数 170；E) py_compile 通过；test_regression.py 维持纯 CRLF（1057/1057）无 BOM；build_variants.py 本轮零改动
+- 顺带：PyYAML CVE-2026-142207 复核——Tenable/Rapid7/Snyk/miggo（2026-12-02/03 收录）仍全部标注 through 6.0.4，yaml/pyyaml 仓库无修复版发布，requirements-dev.txt 的 accepted-risk 注释维持准确，无需改动
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①v1.0.1 发布清单不变（捆绑 runtime 3.12.8→3.12.16、openpyxl 残留清理、归档 dist/、README 8 处下载链接与 verify_zip/rebuild_src 版本口径同步、重建 4 个 ZIP+SHA256SUMS 并重传需用户当场点头）；②CI 首跑目检结论仍未回写（gh 未登录；16:05 排队的控屏目检一次性任务已停用，其目检结果未见于本仓任何落盘文件，需另行确认）；③内嵌 JS 语义级全等守卫仍需真 JS 解析器（acorn 等），属引入 npm 依赖的产品级决策，留待用户；④PyYAML CVE 修复版监控不变；⑤README 残值「3.4」原本含义待用户回报；⑥本轮改动仅 tests/，不进四个便携 ZIP，随 v1.0.1 源码包自然带上
+- 状态：PASS

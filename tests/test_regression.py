@@ -954,6 +954,21 @@ def run_workflow_checks():
     _bom = [r for r in ('README.md', 'README.zh-CN.md')
             if open(os.path.join(ROOT, r), 'rb').read(3) == b'\xef\xbb\xbf']
     check('both READMEs are BOM-free', not _bom, '; '.join(_bom))
+    # 第 90 轮：源码包清单与 git 跟踪状态从未对账——「杂物混出」一侧零守卫。源码 zip 按磁盘
+    # rglob 枚举（第 86 轮过滤函数），而本仓排障/篡改实证流程高频产生临时文件，只要构建机上
+    # 残留一个既不在 .gitignore 也不在排除名单里的杂物，它就随源码包出厂。第 85/86 轮先后修
+    # 的是「该进的没进」（漏列、空包），本轮守「不该进的混进」。业界口径：可发布物应由版本
+    # 控制清单派生——git-archive 官方文档只导出被跟踪的 tree（git-scm.com/docs/git-archive），
+    # npm pack 有 git 时只发被跟踪文件；磁盘扫描做打包清单是已知反模式。守卫两项（168→170）：
+    # ①main 的源码包写入必须经由共享过滤函数，防旁路另起枚举；②git 可用时源码清单每个文件
+    # 都必须在 ls-files 内——无 git（源码包内跑测试）按第 89 轮同口径降级跳过。完整锚点串不
+    # 出现在本注释（第 79 轮教训）。
+    check('source zip written through shared filter',
+          'for p in iter_source_files():' in bv)
+    if _tracked is not None:
+        _stray = [f for f in _listed(ROOT) if f not in _tracked]
+        check('source zip ships only git-tracked files', not _stray,
+              '; '.join(_stray[:6]))
     try:
         import yaml
     except ImportError:
