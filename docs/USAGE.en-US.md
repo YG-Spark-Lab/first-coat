@@ -626,7 +626,7 @@ Into the **output folder** you set, named according to the filename pattern (def
 
 ### Q6. Where do dropped files get uploaded to?
 
-A copy goes into the **system temp folder** (original filename preserved) for processing. The original stays put. After you clear the queue and close the app, the temp copy may linger there until the OS cleans up.
+A copy goes into the **system temp folder** for processing: each file gets its own private `firstcoat_` subfolder (original filename preserved, same-name files never collide). The original stays put. After you clear the queue and close the app, the temp copy may linger for a while; on next startup the app automatically removes leftover temp folders older than 24 hours, and the OS takes care of the rest.
 
 ### Q7. Why is the green area so much bigger than my part?
 

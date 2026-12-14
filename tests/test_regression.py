@@ -334,6 +334,21 @@ def run_workflow_checks():
         check('%s upload note matches isolated-temp behavior' % usage,
               stale not in ug and fresh_note in ug
               and '2 GiB' in ug and fresh_row in ug)
+    # 第 69 轮：FAQ Q6 与上传/清理实际行为对齐。第 55 轮起每次上传落进
+    # mkdtemp 唯一子目录（firstcoat_ 前缀），第 58 轮起启动时自动清理超过
+    # UPLOAD_TMP_MAX_AGE（24 小时）的遗留上传目录，但 FAQ Q6 双版仍写「复制
+    # 一份到系统临时目录（文件名保持原名）……系统自己会清理」——既没提独立
+    # 子目录，也没提启动清理，用户会以为临时副本只能等 OS 回收。锚点取修正
+    # 后独有片段 + 过时说法必须消失 + 代码阈值常量在场，双向防回退。
+    for usage, stale, fresh_iso, fresh_age in (
+            ('docs/USAGE.zh-CN.md', '可能还在临时目录里',
+             '每个文件各有独立的', '24 小时'),
+            ('docs/USAGE.en-US.md', 'may linger there until the OS cleans up',
+             'own private `firstcoat_` subfolder', 'older than 24 hours')):
+        with open(os.path.join(ROOT, usage), encoding='utf-8') as f:
+            ug = f.read()
+        check('%s FAQ Q6 matches isolated-temp + startup cleanup' % usage,
+              stale not in ug and fresh_iso in ug and fresh_age in ug)
     # 第 59 轮：依赖安全下限防回退。第 52 轮已联网核实 CVE-2026-41066
     # （lxml XXE，CVSS 7.5，<6.1.0 受影响、6.1.0 修复），却只抬了 pillow
     # 下限、lxml>=5.0 原样保留——源码安装仍可能解析到有漏洞的 5.x。
@@ -361,6 +376,10 @@ def run_workflow_checks():
         fc = f.read()
     check('upload temp file isolated in unique mkdtemp dir',
           "os.path.join(tempfile.mkdtemp(prefix=UPLOAD_TMP_PREFIX), raw_name)" in fc)
+    # 第 69 轮：FAQ Q6 提到的「超过 24 小时的遗留临时目录启动时自动清理」
+    # 锚定到代码阈值常量，常量被删或改值时在此拦截，防文档与实现脱钩。
+    check('startup cleanup threshold constant present (24h)',
+          'UPLOAD_TMP_MAX_AGE = 24 * 3600' in fc)
     # 第 56 轮：/api/upload 曾无体积上限且 rfile.read(ln) 整包入内存——恶意/异常的
     # 超大 Content-Length 可直接打爆内存（OOM），其余 JSON 端点同一模式同样暴露。
     # 修复三点：Content-Length 超限前置 413（不读包体、置 close_connection）、

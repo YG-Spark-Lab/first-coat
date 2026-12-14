@@ -532,3 +532,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 10 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③文档一致性方向可继续深挖：第 58 轮启动清理、第 63-66 轮安全加固（Origin 校验/路径归属/XSS 转义/loadCfg 兜底）在 FAQ 与「已知限制」章节仍无对应条目，可后续补一轮 FAQ 同步；④本轮改动仅 docs/ 与 tests/，不进便携 ZIP
 - 状态：PASS
+
+## 第 69 轮（定时增量优化）— FAQ Q6 与上传/清理实际行为脱节：未提唯一子目录与 24 小时启动清理
+- 方向：文档一致性（第 68 轮待完善 ③ 点名的 FAQ 同步；开工时 git status 干净、HEAD=origin/main=fbd3283。另核实了上轮遗留的冒烟进程失败：smoke_upload.py 当前 11/11 全过，失败根因为上一会话结束时服务器子进程被一并终止，非代码缺陷，无需修）
+- 发现问题：USAGE 双版 FAQ Q6 仍写「复制一份到系统临时目录再处理（文件名保持原名）……临时副本可能还在临时目录里，系统自己会清理」——与代码两处脱节：①第 55 轮起每次上传落进 mkdtemp 唯一子目录（firstcoat.py:3591，前缀 UPLOAD_TMP_PREFIX='firstcoat_'），同名文件物理隔离，文档只字未提；②第 58 轮起启动时 _cleanup_stale_uploads() 自动清理超过 UPLOAD_TMP_MAX_AGE（24*3600 秒）的遗留上传目录（firstcoat.py:3845/3891），文档却让用户以为临时副本只能等 OS 回收。第 68 轮只修了 §4.1 的上传说明，FAQ 这一处被漏掉
+- 联网核实：docs.python.org/3/library/tempfile.html——mkdtemp() 创建随机字符唯一目录、无竞态、调用方负责清理；与第 55/58 轮实现语义一致，文档旧说法无官方依据，确认纯为过时残留（同第 68 轮口径）
+- 修复：①USAGE.zh-CN.md Q6 重写——「每个文件各有独立的 firstcoat_ 开头子文件夹（同名文件互不影响）……下次启动时程序会自动清掉超过 24 小时的遗留临时目录，更近的交给系统自己清理」；②USAGE.en-US.md Q6 镜像（own private firstcoat_ subfolder / older than 24 hours / the OS takes care of the rest）
+- 验证：拦截能力实证——把 zh 版锚点「每个文件各有独立的」篡为 TAMPER_ROUND69 后恰 1 项新守卫 FAIL（docs/USAGE.zh-CN.md FAQ Q6 matches isolated-temp + startup cleanup），按行还原后恢复；系统 Python（3.12.2，PyYAML 6.0.4）与捆绑 runtime（FirstFlood_v1.3，3.12.8）双环境完整回归 110/110 ALL PASS（107→110，新增 3 项守卫：zh/en FAQ Q6 各 1 + 代码阈值常量 1）；py_compile 通过；test_regression.py 行尾核验纯 CRLF 无裸 LF（597/597），两份 USAGE 文档维持 LF 无 BOM（git diff 各仅 1 行文档改动 + 守卫新增）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 11 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；③第 63-66 轮安全加固（Origin 校验/路径归属 403/XSS 转义/loadCfg 兜底）在 FAQ 仍无对应条目——这些属「用户正常操作不会触发」的防御层，是否入 FAQ 值得斟酌，可后续补一轮；④本轮改动仅 docs/ 与 tests/，不进便携 ZIP
+- 状态：PASS
