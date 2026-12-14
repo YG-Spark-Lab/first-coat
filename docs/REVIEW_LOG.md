@@ -341,3 +341,14 @@
  - 提交：6db3727 已推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
  - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②第 47 轮新发现的 README 下载表硬编码 v1.0.0 资产名（4 处）仍待用户确认 tag 策略后联动修改——属改变交付物；③本轮仅改测试文件，不影响 ZIP 内容物与 release 产物
  - 状态：PASS
+
+
+## 第 50 轮（定时增量优化）— Node20 回退守卫的 uses 扫描盲区：upload-artifact 回退 v4/v5 永不报错
+ - 方向：回归守卫套件扫描盲区的第二类形态（历史 49 轮未覆盖；第 48 轮修的是「恒 PASS 的同义反复守卫」，本轮是其姊妹问题——过滤器本身漏检被测文本，守卫活着但瞎了；第 38 轮立下 Node20 守卫时只考虑了 `- uses:` 单键步形态）；开工时 git status 干净、HEAD=origin/main=e7631dc
+ - 发现问题：run_workflow_checks() 的 uses_only() 只收集 `l.strip().startswith('- uses:')` 的行，但 GitHub Actions 步骤的 uses 键有第二种合法形态——多键步「- name: x」换行后独占一行的「uses: x@vN」（docs.github.com workflow-syntax 官方示例即此形态）。release.yml 的两处 upload-artifact@v6（第 50/140 行，Source artifact 与 Upload release notes 两步）均为独占行形态，不在过滤结果内——下方 `upload-artifact@v4/v5 not in rel_uses` 两个断言因此从未真正检查过 upload-artifact 行，回退到 node20 时代的 v4/v5 会静默通过。ci.yml 四步恰都是单键形态故未暴露。篡改实证：将 release.yml 第一处 @v6 改为 @v5，旧过滤器 caught=False（守卫照绿）、修复后 caught=True 且完整守卫 FAIL（拦截能力实证后已 git checkout 还原）
+ - 联网核实：docs.github.com「Workflow syntax for GitHub Actions」官方示例即 `- name: My first step` 换行 `uses: actions/aws/ec2@main` 的多键形态，确认独占行 uses 是标准合法写法、任何扫描器不得只认 `- uses:`；注释排除初衷不变（注释行以 # 开头、不命中新条件）
+ - 修复：uses_only() 过滤条件加 `or l.strip().startswith('uses:')`，两种形态都收（顺带覆盖未来 job 级 reusable workflow 的 uses 行，对本守卫四个具体版本串无误报风险）。守卫数量不变（84 项，1 处加强非新增）；job_timeout_declared 内 `not startswith('#')` 冗余条件本轮按「只处 1 处」原则未动，记入待完善
+ - 验证：py_compile 通过；篡改实证（上）；还原后 run_workflow_checks() 全 PASS；系统 Python（Accio pre-install 3.12.2，含 PyYAML）完整回归 84/84 ALL PASS；FirstFlood_v1.3 捆绑 runtime（3.12.8，含 PyYAML 6.0.4）完整回归 84/84 ALL PASS
+ - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+ - 待完善：①历史遗留 6 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检、160/161 层索引越界待用户指明文件）；②job_timeout_declared 的 `not startswith('#')` 为死条件（strip 后行首不可能同时是 timeout-minutes: 与 #），无害但冗余，可择轮清理；③本轮仅改测试文件，不影响 ZIP 内容物与 release 产物
+ - 状态：PASS
