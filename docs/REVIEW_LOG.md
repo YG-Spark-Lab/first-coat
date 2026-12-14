@@ -651,3 +651,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传+tag 用户已明确留到下次再做且旧版本资产只增不删；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；verify_zip.py 硬编码 v1.0.0 三处与 rebuild_src.ps1 的 -Version 默认值同属版本升级时须同步的点，并入该项；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②GitHub secondary rate limit 的 403+Retry-After 场景现按快速失败处理（跨引擎读响应头成本高于收益；本脚本为手动工具，快速失败后维护者等待重跑即可，但重跑遇同名资产会 422，需先删旧资产）；③内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；④本轮改动进 scripts/ 与 tests/，不进四个便携 ZIP，随下次源码包重建自然带上
 - 状态：PASS
+
+## 第 81 轮（定时增量优化）— setup_env.bat 对 pip 双源安装失败不报错：两次都失败仍打印 Done!
+- 方向：安装脚本失败上报（前 80 轮中第 30 轮只规范化 setup_env.bat 行尾编码，第 75/78 轮修的是 install.bat，setup_env.bat 的功能逻辑从未审计；它是便携 ZIP 内容，且主程序缺包时的提示恰恰是「请运行 setup_env.bat」；另按待完善清单复核 PyYAML CVE 修复版；开工时 git status 干净、HEAD=origin/main=b061b35）
+- 发现问题：清华源 pip install 失败后回退官方源重试，但重试之后不再判定 errorlevel——双源都失败（断网、代理异常、runtime 缺失）时脚本仍打印 Done! 收尾。用户以为依赖已装好，运行主程序才报缺包并被指引「请运行 setup_env.bat」，重跑仍见 Done!，陷入死循环（同第 79 轮 upload_assets 吞失败的误导模式）
+- 联网核实：①PyYAML CVE-2026-142207 修复版复核——PyPI 官方 JSON API 显示最新版仍为 6.0.4，各 CVE 库（Tenable/Rapid7/GHSA-q489-h3j7-j39m/Debian，2026-12-02/03 收录）口径一致为「through 6.0.4」，截至本轮仍无修复版，requirements-dev.txt 第 29 轮写入的 accepted risk 注释维持准确，无需改动；②cmd errorlevel 口径复核——顶层 if %errorlevel% neq 0 ( 在解析该语句时展开，位于 pip 命令之后，取值正确（第 75 轮问题仅限括号块内嵌套判断，本文件无嵌套，外层判定不需改）
+- 修复：①重试块后新增 if errorlevel 1 ( 失败分支——打印 FAILED 明示双源均失败、提示检查网络/代理后重跑，pause 后 exit /b 1，Done! 只在真正成功时打印；②分支内 echo 不含圆括号与感叹号（第 75/78 轮实测教训：括号破坏块解析，感叹号在延迟展开下被吞）；③test_regression.py 新增 1 项守卫（142→143）：if errorlevel 1 ( 恰好 1 处 + exit /b 1 在场，注释不复制锚点串（第 79 轮教训）
+- 验证：系统 Python（3.12.2，PyYAML 6.0.4）与 FirstFlood_v1.3 捆绑 runtime（3.12.8）双环境完整回归 143/143 ALL PASS；篡改实证——if errorlevel 1 ( 篡为 if errorlevel 9 ( 恰 1 项新守卫 FAIL，按行还原（哈希核对一致）后 ALL PASS（未用 git checkout，沿用第 64/72 轮教训）；setup_env.bat 维持无 BOM 纯 CRLF（19/19）纯 ASCII，test_regression.py 纯 CRLF（794/794）
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传+tag 用户已明确留到下次再做且旧版本资产只增不删，本轮 setup_env.bat 修复会随重建自然带上；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；README 下载表硬编码 v1.0.0 资产名 4 处待 tag 策略确认；verify_zip.py 硬编码 v1.0.0 三处与 rebuild_src.ps1 的 -Version 默认值同属版本升级时须同步的点；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②PyYAML CVE-2026-142207 仍无修复版（本轮复核 PyPI 最新 6.0.4），一旦出现 6.0.5+ 需抬 requirements-dev.txt 下限并更新注释；③内嵌 JS 双语「逻辑结构」同步守卫仍缺位（第 67 轮已述，需真 JS 解析器，留待用户决策）；④本轮改动进 setup_env.bat 与 tests/，setup_env.bat 属便携 ZIP 内容但随下次重建自然带上，本轮不单独重建
+- 状态：PASS

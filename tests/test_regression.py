@@ -258,6 +258,17 @@ def run_script_checks():
     check('install.bat Store-alias branch message accurate',
           b'no usable system Python' in ib
           and b'system Python found but dependencies missing' not in ib)
+    # 第 81 轮：setup_env.bat 对 pip 失败重试后不再判定 errorlevel——清华源与
+    # 官方源双双失败时仍打印 Done!，用户以为依赖已装好，运行主程序才报缺包
+    # 并被告知「请运行 setup_env.bat」，陷入死循环（同第 79 轮 upload_assets
+    # 吞失败的误导模式）。已补 if errorlevel 1 失败分支：明确报错并 exit /b 1。
+    # 外层 if %errorlevel% neq 0 ( 是顶层语句，解析期展开正确，不需改动。
+    # 锚点：关键字形式失败分支恰好 1 处 + exit /b 1 在场。
+    with open(os.path.join(ROOT, 'setup_env.bat'), 'rb') as f:
+        se = f.read()
+    check('setup_env.bat reports failure when both indexes fail',
+          se.count(b'if errorlevel 1 (') == 1
+          and b'exit /b 1' in se)
 
 
 def run_workflow_checks():
