@@ -59,3 +59,13 @@ jobs:
 
       - name: Build STL-only variants (code check)
         run: python build_variants.py --check-only
+
+      # Round 67: the UI is a <script> block embedded in a Python raw string
+      # (HTML_PAGE = r'''...'''), so py_compile and the Python regression suite
+      # are blind to JS syntax errors; rounds 57/65/66 verified embedded JS by
+      # hand with `node --check`. This compiles (never executes) both variants'
+      # embedded JS via node:vm, turning that manual step into a CI gate.
+      # Node 22/24 is preinstalled on hosted runners (Node 20 was removed on
+      # 2026-09-23; see the round-38 note above).
+      - name: Syntax-check embedded JS (both variants)
+        run: node tests/check_embedded_js.js

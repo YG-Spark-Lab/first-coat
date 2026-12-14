@@ -513,3 +513,13 @@
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 9 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理，本轮又改了 firstcoat.py/firstcoat_en.py；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 无自动化双语同步守卫的问题仍在（第 65 轮 ②），本轮 2 项新守卫继续沿用「中英各自文本锚定」的人工镜像方案；③do_GET 仍未加 Origin 校验（维持第 63 轮低风险结论）；④本轮改动进了 firstcoat.py/firstcoat_en.py，随下次 ZIP 重建自然带上
 - 状态：PASS
+
+## 第 67 轮（定时增量优化）— CI 对内嵌 JS 语法零覆盖：57/65/66 轮靠人工 node --check，忘跑即带病入库
+- 方向：CI 覆盖率（第 64 轮点名的未检查方向之一；历史 66 轮未覆盖内嵌 JS 的自动化语法校验——第 57/65/66 轮的前端改动均以「两版内嵌 JS 提取后 node --check（v22.23.2）语法全过」作人工验证，但该步骤不在 ci.yml 中，CI 常态只覆盖 py_compile 可达的 Python 层与回归守卫；开工时 git status 干净、HEAD=origin/main=05c8382）
+- 发现问题：两版主程序的 UI 是一个 <script> 块，整块住在 Python 原始字符串（HTML_PAGE = r'''...'''）里。py_compile、双语 token 守卫、test_regression.py 全部只看 Python 层，对内嵌 JS 的语法错误完全失明——任何人往 HTML_PAGE 里写坏 JS，CI 恒绿，直到用户在浏览器打开页面才暴露。第 65/66 轮连续两轮大改内嵌 JS，均依赖人工记得跑 node --check
+- 联网核实：①GitHub runner-images issue #14029 与 community discussion #211028——Node.js 20 于 2026-04-30 EOL 并从托管 runner 移除，Node 22/24 保留在 toolcache 预装，windows-latest 上 node 直接可用，无需 setup-node 步骤；②nodejs.org/api/vm——new vm.Script(code) 构造即由 V8 编译，语法错误在构造时抛 SyntaxError，只有 runInThisContext/runInNewContext 等运行方法才执行代码，「只编译不执行」的语法检查成立（StackOverflow/36028142 同款用途）
+- 修复：①新增 tests/check_embedded_js.js：统一 CRLF→LF 后按行首独占的 <script> 与 </script> 标签提取两版主脚本块（文件内注释里出现的 <script> 字样在行中，不会误匹配），new vm.Script 只编译不执行，语法错误即 FAIL 并指明所在文件；②ci.yml 在 build_variants 步骤后新增「Syntax-check embedded JS (both variants)」步骤（node 预装于 runner，无需 setup-node）；③test_regression.py 新增 2 项防回退守卫（103→105）：ci.yml 必须含 node tests/check_embedded_js.js 步骤；check_embedded_js.js 必须用 new vm.Script( 且覆盖两版、不得出现 runInThisContext/runInNewContext（锚定「不执行」语义——runIn* 会真正运行页面代码，在 CI 里必抛异常）
+- 验证：node v22.23.2 实跑——两版内嵌 JS 均 PASS（zh 78021 字符 / en 85219 字符）；拦截能力实证一——把 zh 版脚本末行 pollLogs(); 篡为 pollLogs((; 后检查 FAIL（Unexpected token ';'，exit=1），按行还原后 git diff 为空、检查恢复 PASS；拦截能力实证二——把 ci.yml 步骤篡为 node tests/other_check.js 后恰 1 项新守卫 FAIL（ci.yml runs embedded JS syntax check），还原恢复；系统 Python（3.12.2，PyYAML 6.0.4）与捆绑 runtime（3.12.8）双环境完整回归 105/105 ALL PASS；py_compile 通过；三个触碰文件行尾核验纯 CRLF 无裸 LF
+- 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml（含新步骤的首跑），Actions 标签页可目检
+- 待完善：①历史遗留合并项原样保留（ZIP 重建+重传——现落后 9 轮，已并入捆绑 runtime 3.12.8→3.12.16 升级与 openpyxl 残留清理；tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1；gho_ token 吊销；CI 目检因 gh 未登录仍待；160/161 层索引越界待用户指明出处——第 52 轮已定论不在本仓）；②内嵌 JS 双语「逻辑结构」同步守卫仍缺位：本轮试验过「剥离字符串与注释后比对 token 流」方案，但两版内嵌 JS 含大量嵌套模板字符串（${} 内再嵌引号）与正则字面量，自研剥离器被整体带偏（745/744 个 token 全部误判为字符串占位符），不可作为守卫；要做实需引入真 JS 解析器（如 acorn，需 npm 依赖），与仓库当前零 JS 工具链现状不符，留待用户决策；③本脚本只查语法不查语义，内嵌 JS 的双语逻辑分叉仍靠第 65/66 轮式的中英各自文本锚点守卫；④本轮改动仅 .github/workflows/ci.yml 与 tests/，不进便携 ZIP
+- 状态：PASS

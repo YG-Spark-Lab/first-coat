@@ -242,6 +242,23 @@ def run_workflow_checks():
     check('ci.yml declares job timeout-minutes', job_timeout_declared(ci))
     check('release.yml declares job timeout-minutes',
           job_timeout_declared(text))
+    # 第 67 轮：UI 是一个内嵌在 Python 原始字符串（HTML_PAGE = r'''...'''）里的
+    # <script> 块，py_compile 与 Python 回归对内嵌 JS 的语法错误完全失明
+    # （第 57/65/66 轮的前端改动靠人工 node --check 兜底，忘跑即带病入库）。
+    # ci.yml 须固定执行 tests/check_embedded_js.js：用 node:vm 的 new vm.Script
+    # 只编译、不执行两版内嵌 JS（Node 22/24 预装于托管 runner，Node 20 已于
+    # 2026-09-23 移除，见上方第 38 轮注释）。守卫同时锚定「不执行」语义：
+    # runIn* 会真正运行页面代码（含 fetch 与 DOM 访问），在 CI 里必抛异常。
+    check('ci.yml runs embedded JS syntax check',
+          'node tests/check_embedded_js.js' in ci)
+    jschk_path = os.path.join(ROOT, 'tests', 'check_embedded_js.js')
+    with open(jschk_path, encoding='utf-8') as f:
+        jschk = f.read()
+    check('check_embedded_js.js compiles both variants without executing',
+          'new vm.Script(' in jschk
+          and 'firstcoat.py' in jschk and 'firstcoat_en.py' in jschk
+          and 'runInThisContext' not in jschk
+          and 'runInNewContext' not in jschk)
     # 第 43 轮：REVIEW_LOG 轮次标题必须顶格。第 40/41 轮之间曾缺失换行，
     # 「## 第 41 轮」被粘进上一行行末（- 状态：PASS## 第 41 轮），Markdown 不再
     # 将其渲染为标题，grep/锚点导航断裂。
