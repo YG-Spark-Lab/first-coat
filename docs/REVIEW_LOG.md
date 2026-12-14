@@ -234,3 +234,12 @@
 - 提交：c76d24c 已推送 origin/main（5a55be7..c76d24c）
 - 待完善：①4 个 ZIP 重建+重传 Release（含坏 run.bat 与 LF 版 install.bat，须用户确认；重建时 upload 需先设 $env:GITHUB_TOKEN 与 $env:GITHUB_RELEASE_ID）；②tag 策略（建议 v1.0.1，v1.0.0 tag 仍指 7c3288c5）；③runtime openpyxl 3.1.2/3.2.0b1 dist-info 残留；④gho_ token 吊销（用户操作，仍有效）；⑤CI 目检——本轮修复本身会再次触发 CI，若 Actions 转绿即证明修复生效（本机 gh 未登录，仍需用户目检一次）
 - 状态：PASS
+
+## 第 39 轮（定时增量优化）— 补上 dependabot.yml：action 与 pip 依赖无人看管，第 38 轮的烂法会重演
+- 方向：依赖与 action 的持续更新机制（历史 38 轮未覆盖；第 22 轮查的是 requirements 可复现性、第 29 轮查的是 CVE 与 runtime 残留，均无人回答「下次 version 烂了谁发现」。第 38 轮记录的 dependabot.yml 缺口即本轮对象）；开工时 git status 干净、HEAD=origin/main=fea9d05
+- 发现问题：仓库无任何依赖看管配置。第 38 轮已实证此类腐烂的后果——checkout@v4/setup-python@v5 在 Node20 移除后无人发现，CI 与 tag 发版流静默瘫痪。requirements.txt 的 pip 依赖（numpy/trimesh/shapely 等 12 项）同样无人跟踪安全公告
+- 联网核实：①docs.github.com dependabot-options-reference（version 固定 2、directory 必填、github-actions 只认 owner/repo@version 且不支持 docker:// 容器 action、默认 3 天冷却、groups 可合并 PR）；②github.com/pricing 与社区讨论交叉确认——版本更新+安全更新对私有仓库全套餐免费，但版本更新的自动化消耗 Actions 分钟数（免费档 2000 分/月），故调度取 weekly 而非 daily
+- 修复：新增 .github/dependabot.yml——github-actions 与 pip 双生态、weekly、各自分组为单 PR 控制噪音；pip 侧 ignore cadquery 与 cadquery-ocp-novtk（requirements.txt 刻意用 cadquery==2.5.1 配 OCP 版，自动 bump 会破坏 STEP/IGES 导入配对，必须人工升级）；文件头注释记录动机与 Actions 分钟消耗，防止后人不明就里删掉
+- 验证：PyYAML 解析通过（version=2、两生态在册）；捆绑 runtime 完整回归 68/68 ALL PASS（新文件不影响既有守卫）
+- 待完善：①上一轮遗留 5 项原样保留（ZIP 重建、tag 策略、openpyxl 残留、gho_ token 吊销、CI 目检）；②dependabot 首个 PR 到达后需人工确认 CI 通过再合并——requirements 变更不会自动进捆绑 runtime，ZIP 重建仍走用户确认流程
+- 状态：PASS
