@@ -183,6 +183,15 @@ def run_workflow_checks():
     check('ci.yml declares job timeout-minutes', job_timeout_declared(ci))
     check('release.yml declares job timeout-minutes',
           job_timeout_declared(text))
+    # 第 43 轮：REVIEW_LOG 轮次标题必须顶格。第 40/41 轮之间曾缺失换行，
+    # 「## 第 41 轮」被粘进上一行行末（- 状态：PASS## 第 41 轮），Markdown 不再
+    # 将其渲染为标题，grep/锚点导航断裂。任何含「## 第 」的行必须以它开头。
+    log_path = os.path.join(ROOT, 'docs', 'REVIEW_LOG.md')
+    with open(log_path, encoding='utf-8') as f:
+        bad_headings = [l for l in f.read().splitlines()
+                        if '## 第 ' in l and not l.startswith('## 第 ')]
+    check('REVIEW_LOG round headings start at line begin',
+          not bad_headings, repr(bad_headings[:1]))
     try:
         import yaml
     except ImportError:

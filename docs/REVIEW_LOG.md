@@ -252,7 +252,8 @@
 - 验证：捆绑 runtime（3.12.8）完整回归 68/68 ALL PASS（既有守卫只断言 permissions 块与 uses: 行，不含 setup-python with 块，零误伤）；PyYAML 解析两文件，setup-python with 均为 {python-version: '3.11', cache: pip}
 - 提交：随本轮提交推送 origin/main；推送本身即触发一次 ci.yml，Actions 标签页可目检缓存是否生效（安装步骤应显著变短）；本机 gh 未登录，目检仍需用户
 - 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②可选后续：两个 job 均未声明 timeout-minutes（GitHub 默认 360 分钟，挂起任务会长时间占用 runner 与分钟数）
-- 状态：PASS## 第 41 轮（定时增量优化）— 可选依赖（openpyxl/OCP·cadquery）缺失时抛原始 traceback，用户无从下手
+- 状态：PASS
+## 第 41 轮（定时增量优化）— 可选依赖（openpyxl/OCP·cadquery）缺失时抛原始 traceback，用户无从下手
 - 方向：运行时依赖的失败路径（历史 40 轮未覆盖；第 29 轮查的是 CVE 与 runtime 残留、第 22 轮查的是 requirements 可复现性，均未碰「启动探测之外的 10 个依赖缺失时用户看到什么」）；开工时 git status 干净、HEAD=origin/main=c1bdfff
 - 发现问题：run.bat / install.bat 的探测只覆盖 4 个启动关键包（numpy/trimesh/shapely/manifold3d），其余 10 个依赖（openpyxl、cadquery+cadquery-ocp-novtk、pycollada、scipy 等）按需懒加载。系统 Python 恰好装了 4 个核心包但缺 openpyxl 或 cadquery 时，探测放行、工具能启动，但批量汇总表导出（_build_summary_xlsx）与 STEP/IGES 导入（_load_cad_mesh）在首次触及时抛裸 ModuleNotFoundError——/api/summary_xlsx 把 str(e) 原样返回前端，用户只看到 "No module named 'openpyxl'"，不知道去哪修。捆绑 runtime 本身齐全，故便携版双盘用户不触发；触发面是源码安装/系统 Python 部分安装的用户
 - 联网核实：无需联网——问题完全由仓库内代码路径确认（探测脚本只查 4 包 vs requirements.txt 14 项 vs 两处裸懒加载 import），属自洽性修复；错误文案风格对齐既有 RuntimeError 中文案（如「未找到截面，请调整薄膜厚度或朝向」）
@@ -269,4 +270,13 @@
 - 验证：系统 Python（含 PyYAML）完整回归 70/70 ALL PASS（含 yaml 条件守卫）；PyYAML 解析两文件结构正确（ci 5 步 timeout=20、release 8 步 timeout=30，均落 job 级）；捆绑 runtime（3.12.8，无 PyYAML）69/69 ALL PASS（yaml 条件项按第 31 轮设计降级跳过）
 - 提交：随本轮提交推送 origin/main；推送即触发一次 ci.yml，Actions 标签页可目检
 - 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）
+- 状态：PASS
+## 第 43 轮（定时增量优化）— REVIEW_LOG 第 40/41 轮之间缺失换行，第 41 轮标题被粘行进上一行
+- 方向：审查日志自身的标题结构完整性（历史 42 轮未覆盖；第 34 轮把 REVIEW_LOG 纳入版本库定位为「审查历史单一事实源」，但从未校验其标题结构。起因：以 '^## ' 列举轮次时第 41 轮缺失，逐行核对 42 个标题后定位）；开工时 git status 干净、HEAD=origin/main=bd7e943
+- 发现问题：第 40 轮条目末行「- 状态：PASS」缺末尾换行，第 41 轮标题被粘成「- 状态：PASS## 第 41 轮…」同一行。后果：①Markdown 不再把第 41 轮渲染为标题，文档大纲/锚点跳转失效；②以 '^## ' 为模式的轮次枚举（grep、脚本导航）漏掉第 41 轮；③「单一事实源」自身出现结构性瑕疵。42 个轮次标题中仅此 1 处
+- 联网核实：无需联网——缺陷由仓库内文件直接确认（全文件 272 个 LF，仅该行后缺换行；其余 41 个标题全部顶格），属自洽性修复
+- 修复：①在「- 状态：PASS」与「## 第 41 轮」之间补回换行；②run_workflow_checks() 新增 1 项按行文本守卫：REVIEW_LOG.md 中任何含「## 第 」的行必须以它开头（防同类回退），守卫总数 70→71
+- 验证：系统 Python（Accio pre-install，含 PyYAML）完整回归 71/71 ALL PASS；FirstFlood_v1.3 捆绑 runtime 完整回归 71/71 ALL PASS。注：该捆绑 runtime 现已含 PyYAML 6.0.4，yaml 条件守卫不再跳过——第 42 轮记录的「69 项」口径随之失效，本轮起双环境均为 71 项
+- 提交：随本轮提交推送 origin/main
+- 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②用户反馈的「模型只有 160 层、代码却取第 161 层致灰色」层索引越界问题：全仓 grep（firstcoat.py / firstcoat_en.py / 构建脚本 / Cura scripts·macros 目录）未定位到按层索引取值的代码——FirstCoat 截面按高度切割、无层索引数组。需用户指明该逻辑所在文件/程序后再修
 - 状态：PASS
