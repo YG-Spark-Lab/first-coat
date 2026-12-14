@@ -37,6 +37,10 @@ jobs:
           # Matches release.yml and the declared minimum (requirements.txt:
           # "Runtime tested with: Python 3.11+").
           python-version: '3.11'
+          # Built-in pip cache (keyed on requirements.txt hash): the stack
+          # (cadquery-ocp-novtk, numpy, scipy, ...) downloads several hundred
+          # MB on every cold run. Caching cuts each push/PR run by minutes.
+          cache: pip
 
       - name: Install dependencies
         run: pip install -r requirements.txt

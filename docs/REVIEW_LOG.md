@@ -241,5 +241,15 @@
 - 联网核实：①docs.github.com dependabot-options-reference（version 固定 2、directory 必填、github-actions 只认 owner/repo@version 且不支持 docker:// 容器 action、默认 3 天冷却、groups 可合并 PR）；②github.com/pricing 与社区讨论交叉确认——版本更新+安全更新对私有仓库全套餐免费，但版本更新的自动化消耗 Actions 分钟数（免费档 2000 分/月），故调度取 weekly 而非 daily
 - 修复：新增 .github/dependabot.yml——github-actions 与 pip 双生态、weekly、各自分组为单 PR 控制噪音；pip 侧 ignore cadquery 与 cadquery-ocp-novtk（requirements.txt 刻意用 cadquery==2.5.1 配 OCP 版，自动 bump 会破坏 STEP/IGES 导入配对，必须人工升级）；文件头注释记录动机与 Actions 分钟消耗，防止后人不明就里删掉
 - 验证：PyYAML 解析通过（version=2、两生态在册）；捆绑 runtime 完整回归 68/68 ALL PASS（新文件不影响既有守卫）
-- 待完善：①上一轮遗留 5 项原样保留（ZIP 重建、tag 策略、openpyxl 残留、gho_ token 吊销、CI 目检）；②dependabot 首个 PR 到达后需人工确认 CI 通过再合并——requirements 变更不会自动进捆绑 runtime，ZIP 重建仍走用户确认流程
+ - 待完善：①上一轮遗留 5 项原样保留（ZIP 重建、tag 策略、openpyxl 残留、gho_ token 吊销、CI 目检）；②dependabot 首个 PR 到达后需人工确认 CI 通过再合并——requirements 变更不会自动进捆绑 runtime，ZIP 重建仍走用户确认流程
+ - 状态：PASS
+
+## 第 40 轮（定时增量优化）— 两个 workflow 的 pip 安装无缓存，每次 push/PR 冷装数百 MB
+- 方向：CI 依赖安装的资源占用（历史 40 轮未覆盖；第 36/37/38 轮做了 CI 触发缺口、令牌最小权限、action 版本时效，均未碰安装步骤的缓存；第 39 轮 dependabot 上线后每周 pip PR 都会触发完整冷装，成本被放大）；开工时 git status 干净、HEAD=origin/main=6ac6569
+- 发现问题：ci.yml 与 release.yml 的 `pip install -r requirements.txt` 均无缓存——requirements.txt 含 cadquery-ocp-novtk（OCC 内核，体量大）+ numpy/scipy/shapely/scikit-image 等十余项，每次冷 runner 全量下载，单次耗时数分钟。第 39 轮起 dependabot 每周对 pip 生态开 PR，每个 PR 触发 ci.yml，冷装成本随 PR 频率线性放大，消耗私有仓库每月 2000 免费分钟并拖慢反馈
+- 联网核实：①github.com/actions/setup-python 官方 README——内置 caching（基于 toolkit/cache），支持 pip/pipenv/poetry，默认以 requirements*.txt 等依赖文件哈希做键；②adamj.eu（2023-11）——cache: pip 保存/恢复 pip wheel 缓存的机制说明；③depot.dev CI 缓存指南——默认键即 requirements.txt，依赖变化时哈希变化→该次冷装并重建缓存、之后恢复命中，语义正确
+- 修复：ci.yml 与 release.yml 的 setup-python@v6 各加 `cache: pip`，两处均附注释说明动机（冷装数百 MB、缓存按 requirements.txt 哈希做键），防止后人不明就里删掉
+- 验证：捆绑 runtime（3.12.8）完整回归 68/68 ALL PASS（既有守卫只断言 permissions 块与 uses: 行，不含 setup-python with 块，零误伤）；PyYAML 解析两文件，setup-python with 均为 {python-version: '3.11', cache: pip}
+- 提交：随本轮提交推送 origin/main；推送本身即触发一次 ci.yml，Actions 标签页可目检缓存是否生效（安装步骤应显著变短）；本机 gh 未登录，目检仍需用户
+- 待完善：①历史遗留 5 项原样保留（ZIP 重建+重传、tag 策略 v1.0.0 仍指 7c3288c5 建议 v1.0.1、openpyxl 残留、gho_ token 吊销、CI 目检）；②可选后续：两个 job 均未声明 timeout-minutes（GitHub 默认 360 分钟，挂起任务会长时间占用 runner 与分钟数）
 - 状态：PASS
