@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  verify-and-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run regression tests
+        run: python tests/test_regression.py
+
+      - name: Validate STL-only source (code check)
+        run: python build_variants.py --check-only
+
+      - name: Source artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-coat-source
+          path: |
+            firstcoat.py
+            requirements.txt
+            LICENSE
+            README.md
+            README.zh-CN.md
+
+      - name: Create release notes
+        run: |
+          echo "## Downloads" >> $GITHUB_EVENT_PATH
+          echo "" >> $GITHUB_EVENT_PATH
+          echo "Portable editions (bundled runtime, unzip & double-click):" >> $GITHUB_EVENT_PATH
+          echo "- FirstCoat-v${{ github.ref_name #3 }}-win64-STL-only-zh-CN.zip" >> $GITHUB_EVENT_PATH
+          echo "- FirstCoat-v${{ github.ref_name #3 }}-win64-STL-only-en-US.zip" >> $GITHUB_EVENT_PATH
+          echo "Portable ZIPs with bundled runtime are built locally via build_variants.py and attached to the release by the maintainer." >> $GITHUB_EVENT_PATH
+        shell: pwsh

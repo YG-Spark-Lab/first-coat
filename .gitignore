@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Bundled runtime (built at release time, never committed)
+runtime/
+
+# Local state & outputs
+firstcoat_settings.json
+firstcoat_en_settings.json
+out/
+dist/
+*.log
+
+# User models — never commit
+*.stl
+*.3mf
+*.obj
+*.ply
+*.gltf
+*.glb
+*.off
+*.dae
+*.binvox
+*.step
+*.stp
+*.iges
+*.igs
+
+# OS / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/
+
+# secrets / env
+.env
+*.pem
+*.key

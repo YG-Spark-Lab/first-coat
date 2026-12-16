@@ -1,0 +1,10 @@
+# Core geometry stack (versions verified against the bundled runtime)
+numpy>=2.0
+trimesh>=5.2
+shapely>=2.0
+mapbox-earcut
+manifold3d>=4.0
+networkx>=3.3
+# Batch summary XLSX export (auto-fitting columns/rows)
+openpyxl
+# Runtime tested with: Python 3.11+
