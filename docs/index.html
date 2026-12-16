@@ -47,6 +47,11 @@
   figcaption{color:var(--muted);font-size:13px;padding:10px 14px}
   .flow img{width:100%;display:block;border-bottom:1px solid var(--line)}
   .flow figcaption{padding:12px 16px;font-size:14px;color:var(--txt)}
+  img.zoomable{cursor:zoom-in}
+  #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;
+    align-items:center;justify-content:center;z-index:1000;cursor:zoom-out;padding:24px}
+  #lightbox.open{display:flex}
+  #lightbox img{max-width:94vw;max-height:94vh;object-fit:contain;border-radius:6px}
   table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:10px;overflow:hidden}
   th,td{padding:12px 16px;text-align:left;border-bottom:1px solid var(--line);font-size:15px}
   th{background:var(--panel2);color:var(--blue)}
@@ -89,11 +94,11 @@
   <section>
     <h2 data-en="The problem with rafts" data-zh="筏层的代价">The problem with rafts</h2>
     <div class="grid3">
-      <figure class="flow"><img src="images/concept_warping_zh-CN.png" alt="warping">
+      <figure class="flow"><img class="zoomable" src="images/concept_warping_zh-CN.png" alt="warping">
         <figcaption data-en="Corner warping: the first layer lifts off the bed and the print fails." data-zh="翘边：首层脱离热床，打印直接失败。">Corner warping: the first layer lifts off the bed and the print fails.</figcaption></figure>
-      <figure class="flow"><img src="images/concept_raft_pain_zh-CN.png" alt="raft pain">
+      <figure class="flow"><img class="zoomable" src="images/concept_raft_pain_zh-CN.png" alt="raft pain">
         <figcaption data-en="A raft fixes adhesion but adds height, material and a rough bottom." data-zh="筏层解决了附着，却带来额外高度、耗材和毛糙的底面。">A raft fixes adhesion but adds height, material and a rough bottom.</figcaption></figure>
-      <figure class="flow"><img src="images/concept_film_principle_zh-CN.png" alt="film principle">
+      <figure class="flow"><img class="zoomable" src="images/concept_film_principle_zh-CN.png" alt="film principle">
         <figcaption data-en="FirstCoat's film stays in the first layer only: full adhesion, zero Z penalty." data-zh="FirstCoat 的附着膜只存在于首层：附着拉满，Z 轴零惩罚。">FirstCoat's film stays in the first layer only: full adhesion, zero Z penalty.</figcaption></figure>
     </div>
   </section>
@@ -101,10 +106,10 @@
   <section>
     <h2 data-en="Before / after in the slicer" data-zh="切片软件中的对比">Before / after in the slicer</h2>
     <div class="grid2">
-      <figure><img src="images/slicer_firstlayer_original_zh-CN.png" alt="original first layer">
-        <figcaption data-en="Original first layer: the model footprint alone." data-zh="原始首层：只有模型底面 footprint。">Original first layer: the model footprint alone.</figcaption></figure>
-      <figure><img src="images/slicer_firstlayer_filled_zh-CN.png" alt="film first layer">
-        <figcaption data-en="With FirstCoat film: a continuous first layer covering the whole footprint." data-zh="FirstCoat 附着膜：首层变成覆盖整个底面的连续整片。">With FirstCoat film: a continuous first layer covering the whole footprint.</figcaption></figure>
+      <figure><img class="zoomable" src="images/slicer_firstlayer_original_zh-CN.png" alt="original first layer with brim">
+        <figcaption data-en="Before — original multi-part model in Cura with a Brim: a separate flap around the footprint, extra material and a rough bottom." data-zh="对比前 — 原始多件模型在 Cura 中依靠 Brim：底面外多出一圈独立附着边，费耗材且底面粗糙。">Before — original multi-part model in Cura with a Brim: a separate flap around the footprint, extra material and a rough bottom.</figcaption></figure>
+      <figure><img class="zoomable" src="images/slicer_firstlayer_filled_zh-CN.png" alt="film first layer">
+        <figcaption data-en="After — with the FirstCoat film (adhesion = none): layer 1 becomes one continuous sheet covering the whole footprint." data-zh="对比后 — 使用 FirstCoat 附着膜（平台附着=无）：首层变成覆盖整个底面的连续整片。">After — with the FirstCoat film (adhesion = none): layer 1 becomes one continuous sheet covering the whole footprint.</figcaption></figure>
     </div>
   </section>
 
@@ -137,9 +142,9 @@
   <section>
     <h2 data-en="Screenshots" data-zh="界面截图">Screenshots</h2>
     <div class="shots">
-      <img src="screenshots/zh-CN_01_main_empty.png" alt="main interface" data-en-data="Main interface" data-zh-data="主界面">
-      <img src="screenshots/zh-CN_02_files_loaded.png" alt="files loaded" data-en-data="Files loaded" data-zh-data="文件加载">
-      <img src="screenshots/zh-CN_03_generation_done.png" alt="generation done" data-en-data="Generation done" data-zh-data="生成完成">
+      <img class="zoomable" src="screenshots/zh-CN_01_main_empty.png" alt="main interface" data-en-data="Main interface" data-zh-data="主界面">
+      <img class="zoomable" src="screenshots/zh-CN_02_files_loaded.png" alt="files loaded" data-en-data="Files loaded" data-zh-data="文件加载">
+      <img class="zoomable" src="screenshots/zh-CN_03_generation_done.png" alt="generation done" data-en-data="Generation done" data-zh-data="生成完成">
     </div>
   </section>
 
@@ -176,6 +181,29 @@ function setLang(l){
   document.getElementById('btn-zh').classList.toggle('on', l==='zh');
   document.documentElement.lang = (l==='zh') ? 'zh-CN' : 'en';
 }
+(function(){
+  var lb = document.getElementById('lightbox');
+  var lbImg = lb.querySelector('img');
+  document.querySelectorAll('img.zoomable').forEach(function(img){
+    img.addEventListener('click', function(){
+      lbImg.src = img.src;
+      lbImg.alt = img.alt || '';
+      lb.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    });
+  });
+  lb.addEventListener('click', function(){
+    lb.classList.remove('open');
+    document.body.style.overflow = '';
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && lb.classList.contains('open')) {
+      lb.classList.remove('open');
+      document.body.style.overflow = '';
+    }
+  });
+})();
 </script>
+<div id="lightbox"><img alt=""></div>
 </body>
 </html>
