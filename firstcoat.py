@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.0.0 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.0.1 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL 模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 # 支持的输入/输出格式
 INPUT_EXTS = {'.stl'}
@@ -242,7 +242,7 @@ def generate_film(inp, out, cfg, log=print):
         holes_src = contact_holes if contact_holes is not None else hole_polys
         skip = []
         if cfg['skip_small'] > 0:
-            skip += [h for h in holes_src if h.area <= cfg['skip_small'] and h.intersects(film_2d)]
+            skip += [h for h in holes_src if h.area < cfg['skip_small'] and h.intersects(film_2d)]
         if cfg['skip_large'] > 0:
             skip += [h for h in holes_src if h.area > cfg['skip_large'] and h.intersects(film_2d)]
         if skip:
@@ -284,7 +284,7 @@ def generate_film(inp, out, cfg, log=print):
         raise RuntimeError("未生成薄膜")
 
     # 布尔并集（单 Body）：先合并薄膜再与模型并集，避免多网格并集失败
-    if False:
+    if cfg['boolean_union']:
         try:
             films_merged = trimesh.util.concatenate(films)
             result = trimesh.boolean.union([mesh, films_merged], engine='manifold')
@@ -536,7 +536,7 @@ def build_preview_section(inp_path, orient, layer, outward, fill_holes=True, mod
         holes_src = contact_holes if contact_holes is not None else hole_polys
         skip = []
         if skip_small and skip_small > 0:
-            skip += [h for h in holes_src if h.area <= skip_small and h.intersects(film_2d)]
+            skip += [h for h in holes_src if h.area < skip_small and h.intersects(film_2d)]
         if skip_large and skip_large > 0:
             skip += [h for h in holes_src if h.area > skip_large and h.intersects(film_2d)]
         if skip:
@@ -576,7 +576,7 @@ def build_preview_section(inp_path, orient, layer, outward, fill_holes=True, mod
         holes_all_coords = hole_coords
     if fill_holes:
         holes_out = [holes_all_coords[i] for i, h in enumerate(holes_src)
-                     if (skip_small and skip_small > 0 and h.area <= skip_small)
+                     if (skip_small and skip_small > 0 and h.area < skip_small)
                      or (skip_large and skip_large > 0 and h.area > skip_large)]
     else:
         holes_out = holes_all_coords
@@ -642,7 +642,6 @@ def render_out_name(stem, ext, tmpl='', orig_name='', params=None):
     {ext}=输出格式扩展名（不含点）、{EXT}=大写扩展名；params 提供参数占位符
     （{thickness}/{outward}/{mode}/{holes}/{union}/{material}/{film}）。
     留空/缺省 = {stem}_filled.{ext}。渲染后剥离路径分隔符与非法字符，防路径穿越。"""
-    stem = stem.encode('gbk','replace').decode('utf-8','replace')  # 历史遗留编码转换
     tmpl = (tmpl or '').strip()
     if not tmpl:
         return f"{stem}_filled.{ext}"

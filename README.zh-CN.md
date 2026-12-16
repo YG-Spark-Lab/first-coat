@@ -1,4 +1,4 @@
-# FirstCoat — 首层附着膜生成器 v1.0.0
+# FirstCoat — 首层附着膜生成器 v1.0.1
 
 **FirstCoat** 是一个本地运行的网页小工具：读取 STL 模型，在底面自动生成一层约 0.1 mm 的薄附着膜（first-layer adhesion film），用来替代切片软件里的筏层（raft）。膜体与模型合并为同一个实体输出，直接丢进切片软件打印即可。
 

@@ -1,4 +1,4 @@
-# FirstCoat — First-Layer Adhesion Film Generator v1.0.0
+# FirstCoat — First-Layer Adhesion Film Generator v1.0.1
 
 **FirstCoat** is a locally-running web tool: it reads STL models and automatically generates a ~0.1 mm thin adhesion film on the bottom face, replacing the raft in slicing software. The film is merged with the model into a single solid body, ready for your slicer.
 
