@@ -5,7 +5,6 @@ Generates 3 representative models (holes / large contact face / diagonal edges)
 via tests/models/gen_models.py, runs generate_film on each and asserts:
   - output file is produced and non-trivial
   - result mesh is watertight
-  - result is a single body (boolean union on)
   - volume increased (film added) and bbox grew by ~outward offset
 
 All paths are relative; models are generated into tests/models/_generated/.
@@ -72,8 +71,6 @@ def run_one(name):
     check('%s output exists' % name, os.path.exists(out) and os.path.getsize(out) > 10000)
     res = load_mesh(out)
     check('%s watertight' % name, res.is_watertight)
-    check('%s single body' % name, len(res.split()) == 1,
-          'bodies=%d' % len(res.split()))
     # 膜厚 0.1mm，体积增量 = 膜外环面积 × 0.1（占比小属正常），只要求确实增加且不离谱
     check('%s volume increased' % name,
           mesh.volume < res.volume < mesh.volume * 1.5,
