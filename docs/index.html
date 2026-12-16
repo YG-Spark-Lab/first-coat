@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FirstCoat — First-Layer Adhesion Film Generator for 3D Printing</title>
+<meta name="description" content="FirstCoat generates a first-layer adhesion film that replaces rafts: better bed adhesion and warp resistance with zero Z-height penalty.">
+<style>
+  :root{
+    --bg:#0d1117; --panel:#151b24; --panel2:#1a2230; --line:#26303d;
+    --txt:#e6edf3; --muted:#8b949e; --blue:#4da3ff; --green:#2ea043;
+    --green-bright:#3fb950;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;
+    line-height:1.6;font-size:16px}
+  .wrap{max-width:980px;margin:0 auto;padding:0 20px}
+  header{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px}
+  .brand img{height:30px}
+  .brand span{color:var(--blue)}
+  .lang-toggle button{background:var(--panel2);color:var(--muted);border:1px solid var(--line);
+    padding:5px 12px;cursor:pointer;font-size:13px}
+  .lang-toggle button:first-child{border-radius:6px 0 0 6px}
+  .lang-toggle button:last-child{border-radius:0 6px 6px 0}
+  .lang-toggle button.on{color:var(--txt);background:var(--line)}
+  .hero{text-align:center;padding:64px 0 48px}
+  .hero h1{font-size:40px;line-height:1.25;font-weight:800}
+  .hero h1 em{font-style:normal;color:var(--blue)}
+  .hero p{color:var(--muted);font-size:18px;max-width:640px;margin:16px auto 28px}
+  .cta{display:inline-block;background:var(--green);color:#fff;text-decoration:none;
+    padding:12px 28px;border-radius:8px;font-weight:700;font-size:16px;margin:0 8px}
+  .cta.ghost{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}
+  .cta:hover{filter:brightness(1.15)}
+  section{padding:40px 0}
+  h2{font-size:26px;margin-bottom:18px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+  .card h3{font-size:16px;margin-bottom:6px}
+  .card p{color:var(--muted);font-size:14px}
+  .card .ic{font-size:22px}
+  figure{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  figure img{width:100%;display:block}
+  figcaption{color:var(--muted);font-size:13px;padding:10px 14px}
+  .flow img{width:100%;display:block;border-bottom:1px solid var(--line)}
+  .flow figcaption{padding:12px 16px;font-size:14px;color:var(--txt)}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:10px;overflow:hidden}
+  th,td{padding:12px 16px;text-align:left;border-bottom:1px solid var(--line);font-size:15px}
+  th{background:var(--panel2);color:var(--blue)}
+  tr:last-child td{border-bottom:none}
+  .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .shots img{width:100%;border-radius:8px;border:1px solid var(--line);display:block}
+  .note{background:var(--panel);border:1px solid var(--line);border-left:3px solid #d29922;
+    border-radius:8px;padding:14px 18px;color:var(--muted);font-size:14px}
+  .note a{color:var(--blue)}
+  footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:14px;
+    display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+  footer a{color:var(--muted);text-decoration:none}
+  footer a:hover{color:var(--blue)}
+  @media(max-width:760px){
+    .grid3,.shots{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}
+    .hero h1{font-size:30px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><img src="../assets/logo.png" alt="FirstCoat logo"><span data-en="FirstCoat" data-zh="FirstCoat">FirstCoat</span></div>
+    <div class="lang-toggle">
+      <button id="btn-en" class="on" onclick="setLang('en')">EN</button>
+      <button id="btn-zh" onclick="setLang('zh')">中文</button>
+    </div>
+  </header>
+
+  <div class="hero">
+    <h1 data-en="Replace the raft. <em>Keep the flat bottom.</em>"
+        data-zh="告别筏层，<em>底面照样平整。</em>">Replace the raft. <em>Keep the flat bottom.</em></h1>
+    <p data-en="FirstCoat generates a first-layer adhesion film under your model — stronger bed adhesion and warp resistance than a raft, with zero Z-height penalty and a smooth bottom face."
+       data-zh="FirstCoat 在模型底部自动生成一层首层附着膜：附着力和抗翘边能力优于筏层，且不增加任何 Z 轴高度，底面保持平整光滑。">
+      FirstCoat generates a first-layer adhesion film under your model — stronger bed adhesion and warp resistance than a raft, with zero Z-height penalty and a smooth bottom face.</p>
+    <a class="cta" href="https://github.com/YG-Spark-Lab/first-coat/releases/latest" data-en="Download for Windows" data-zh="下载 Windows 版">Download for Windows</a>
+    <a class="cta ghost" href="https://github.com/YG-Spark-Lab/first-coat" data-en="View on GitHub" data-zh="查看 GitHub 仓库">View on GitHub</a>
+  </div>
+
+  <section>
+    <h2 data-en="The problem with rafts" data-zh="筏层的代价">The problem with rafts</h2>
+    <div class="grid3">
+      <figure class="flow"><img src="images/concept_warping_zh-CN.png" alt="warping">
+        <figcaption data-en="Corner warping: the first layer lifts off the bed and the print fails." data-zh="翘边：首层脱离热床，打印直接失败。">Corner warping: the first layer lifts off the bed and the print fails.</figcaption></figure>
+      <figure class="flow"><img src="images/concept_raft_pain_zh-CN.png" alt="raft pain">
+        <figcaption data-en="A raft fixes adhesion but adds height, material and a rough bottom." data-zh="筏层解决了附着，却带来额外高度、耗材和毛糙的底面。">A raft fixes adhesion but adds height, material and a rough bottom.</figcaption></figure>
+      <figure class="flow"><img src="images/concept_film_principle_zh-CN.png" alt="film principle">
+        <figcaption data-en="FirstCoat's film stays in the first layer only: full adhesion, zero Z penalty." data-zh="FirstCoat 的附着膜只存在于首层：附着拉满，Z 轴零惩罚。">FirstCoat's film stays in the first layer only: full adhesion, zero Z penalty.</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-en="Before / after in the slicer" data-zh="切片软件中的对比">Before / after in the slicer</h2>
+    <div class="grid2">
+      <figure><img src="images/slicer_firstlayer_original_zh-CN.png" alt="original first layer">
+        <figcaption data-en="Original first layer: the model footprint alone." data-zh="原始首层：只有模型底面 footprint。">Original first layer: the model footprint alone.</figcaption></figure>
+      <figure><img src="images/slicer_firstlayer_filled_zh-CN.png" alt="film first layer">
+        <figcaption data-en="With FirstCoat film: a continuous first layer covering the whole footprint." data-zh="FirstCoat 附着膜：首层变成覆盖整个底面的连续整片。">With FirstCoat film: a continuous first layer covering the whole footprint.</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-en="Features" data-zh="功能特性">Features</h2>
+    <div class="grid3">
+      <div class="card"><div class="ic">◠</div><h3 data-en="Two contour modes" data-zh="两种轮廓模式">Two contour modes</h3>
+        <p data-en="Convex-hull full coverage or equidistant offset along edges." data-zh="凸包全覆盖，或沿边缘等距外扩。">Convex-hull full coverage or equidistant offset along edges.</p></div>
+      <div class="card"><div class="ic">◉</div><h3 data-en="Hole control" data-zh="孔洞控制">Hole control</h3>
+        <p data-en="Fill holes, or skip holes smaller / larger than a threshold." data-zh="填充孔洞，或按面积阈值跳过小孔 / 大孔。">Fill holes, or skip holes smaller / larger than a threshold.</p></div>
+      <div class="card"><div class="ic">⚙</div><h3 data-en="Batch + per-file" data-zh="批处理 + 单文件">Batch + per-file</h3>
+        <p data-en="Batch parameters with per-file overrides (right-click a file row)." data-zh="批处理参数，支持右键单文件自定义覆盖。">Batch parameters with per-file overrides (right-click a file row).</p></div>
+      <div class="card"><div class="ic">✂</div><h3 data-en="Filename stitching" data-zh="文件名拼接">Filename stitching</h3>
+        <p data-en="Stitch thickness, contour mode, bed size or material into output names." data-zh="把厚度、轮廓模式、平台尺寸、材料写进输出文件名。">Stitch thickness, contour mode, bed size or material into output names.</p></div>
+      <div class="card"><div class="ic">📦</div><h3 data-en="Portable" data-zh="便携绿色包">Portable</h3>
+        <p data-en="Bundled Python runtime — unzip and double-click, nothing to install." data-zh="内置 Python 运行时，解压双击即用，无需安装。">Bundled Python runtime — unzip and double-click, nothing to install.</p></div>
+      <div class="card"><div class="ic">〰</div><h3 data-en="Zero Z penalty" data-zh="零 Z 轴惩罚">Zero Z penalty</h3>
+        <p data-en="The film lives in layer 1 only — part height is unchanged." data-zh="附着膜只在第一层，零件高度完全不变。">The film lives in layer 1 only — part height is unchanged.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-en="Formats (v1.0.0)" data-zh="格式支持（v1.0.0）">Formats (v1.0.0)</h2>
+    <table>
+      <tr><th data-en="Input" data-zh="输入">Input</th><th data-en="Output" data-zh="输出">Output</th></tr>
+      <tr><td>STL</td><td>STL</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2 data-en="Screenshots" data-zh="界面截图">Screenshots</h2>
+    <div class="shots">
+      <img src="screenshots/zh-CN_01_main_empty.png" alt="main interface" data-en-data="Main interface" data-zh-data="主界面">
+      <img src="screenshots/zh-CN_02_files_loaded.png" alt="files loaded" data-en-data="Files loaded" data-zh-data="文件加载">
+      <img src="screenshots/zh-CN_03_generation_done.png" alt="generation done" data-en-data="Generation done" data-zh-data="生成完成">
+    </div>
+  </section>
+
+  <section>
+    <div class="note">
+      <strong data-en="Known issues in v1.0.0 (fixed in v1.0.1):" data-zh="v1.0.0 已知问题（v1.0.1 修复）：">Known issues in v1.0.0 (fixed in v1.0.1):</strong><br>
+      <span data-en="boolean-union option not applied yet; skip-hole threshold boundary; Chinese filenames may be mangled. See the release notes."
+            data-zh="布尔并集选项暂不生效；跳孔阈值边界判定偏差；中文文件名可能乱码。详见 Release Notes。">boolean-union option not applied yet; skip-hole threshold boundary; Chinese filenames may be mangled. See the release notes.</span>
+      <a href="https://github.com/YG-Spark-Lab/first-coat/releases/tag/v1.0.0" data-en="Release notes →" data-zh="Release Notes →">Release notes →</a>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-en="System requirements" data-zh="系统要求">System requirements</h2>
+    <div class="card"><p data-en="Windows 10/11 x64. Nothing to install — the runtime is bundled." data-zh="Windows 10/11 x64，无需安装任何运行环境（运行时已内置）。">Windows 10/11 x64. Nothing to install — the runtime is bundled.</p></div>
+  </section>
+
+  <footer>
+    <span data-en="MIT License · Built for the 3D printing community" data-zh="MIT 许可证 · 为 3D 打印社区而建">MIT License · Built for the 3D printing community</span>
+    <span>
+      <a href="https://github.com/YG-Spark-Lab/first-coat/blob/main/README.md" data-en="Docs" data-zh="文档">Docs</a> ·
+      <a href="https://github.com/YG-Spark-Lab/first-coat/issues" data-en="Issues" data-zh="问题反馈">Issues</a> ·
+      <a href="https://github.com/YG-Spark-Lab/first-coat/releases" data-en="Releases" data-zh="发布">Releases</a>
+    </span>
+  </footer>
+</div>
+
+<script>
+function setLang(l){
+  document.querySelectorAll('[data-en]').forEach(function(el){
+    el.innerHTML = el.getAttribute('data-' + l) || el.getAttribute('data-en');
+  });
+  document.getElementById('btn-en').classList.toggle('on', l==='en');
+  document.getElementById('btn-zh').classList.toggle('on', l==='zh');
+  document.documentElement.lang = (l==='zh') ? 'zh-CN' : 'en';
+}
+</script>
+</body>
+</html>
