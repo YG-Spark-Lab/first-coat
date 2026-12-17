@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.1.0 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.1.1 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 # 支持的输入/输出格式
 INPUT_EXTS = {'.stl', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
@@ -168,22 +168,6 @@ def _load_binvox_mesh(inp):
     return _voxel_grid_to_mesh(grid, voxel_size, bbox_min)
 
 
-def _check_ply_ascii(inp):
-    """PLY 头部检查：读取 format 行，非 ascii 1.0 直接拒绝。"""
-    with open(str(inp), 'rb') as f:
-        head = f.read(512)
-    for line in head.split(b'\n'):
-        s = line.strip()
-        if not s:
-            continue
-        if s.lower().startswith(b'format'):
-            if s.lower() != b'format ascii 1.0':
-                raise RuntimeError("暂不支持二进制 PLY，请使用 ASCII PLY")
-            return
-        if s.lower().startswith(b'end_header'):
-            return
-
-
 def load_mesh(inp):
     """加载网格模型，统一返回 trimesh.Trimesh（各调用点共用）。
     force='mesh' 会把 GLTF 等 Scene 容器的全部几何体合并为单个 Trimesh，
@@ -192,13 +176,9 @@ def load_mesh(inp):
     ext = os.path.splitext(str(inp))[1].lower()
     if ext == '.binvox':
         return _load_binvox_mesh(inp)
-    if ext == '.ply':
-        _check_ply_ascii(inp)
     m = trimesh.load(inp, force='mesh')
     if not isinstance(m, trimesh.Trimesh):
         m = trimesh.Trimesh(vertices=m.vertices, faces=m.faces)
-    if ext in ('.gltf', '.glb'):
-        m.apply_scale(1000.0)  # glTF 单位为米，换算为毫米
     return m
 
 

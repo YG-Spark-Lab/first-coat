@@ -30,8 +30,8 @@ jobs:
           src = open('firstcoat.py', encoding='utf-8').read()
 
           ver = re.search(r'^VERSION = "([^"]+)"', src, re.M)
-          assert ver and ver.group(1) == '1.1.0', 'VERSION must be 1.1.0, got %s' % (ver and ver.group(1))
-          print('[OK] VERSION = 1.1.0')
+          assert ver and ver.group(1) == '1.1.1', 'VERSION must be 1.1.1, got %s' % (ver and ver.group(1))
+          print('[OK] VERSION = 1.1.1')
 
           m = re.search(r"INPUT_EXTS = \{([^}]*)\}", src)
           assert m, 'INPUT_EXTS anchor not found'
