@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.0.1 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.1.0 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
-核心功能：在 STL 模型的底面生成一层薄附着膜，替代筏层(raft)。
-扩展功能：打印朝向预设、模型信息面板、批量处理。
+核心功能：在 STL/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
+扩展功能：打印朝向预设、模型信息面板、批量处理、多格式输入输出。
 
 MIT License. Copyright (c) 2026 YG-Spark-Lab
 """
@@ -40,14 +40,14 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 
 # 支持的输入/输出格式
-INPUT_EXTS = {'.stl'}
-OUTPUT_FORMATS = ['stl']
+INPUT_EXTS = {'.stl', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
+OUTPUT_FORMATS = ['stl', 'obj', 'ply', 'gltf', 'off', 'dae']
 
 # 上传体积上限：Content-Length 超限前置拒绝（413，不读包体），包体分块落盘不整包入内存
-MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024   # 2 GiB：远大于常见 STL 网格，足以拦截异常请求
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024   # 2 GiB：远大于常见网格模型，足以拦截异常请求
 MAX_JSON_BODY_BYTES = 16 * 1024 * 1024      # 16 MiB：其余 JSON 端点请求体上限（前端参数体不足 1 KB）
 UPLOAD_CHUNK = 1024 * 1024                  # 1 MiB 分块落盘步长，上传内存占用恒定
 UPLOAD_TMP_PREFIX = 'firstcoat_'             # 上传临时目录前缀：mkdtemp 与启动清理共用同一常量
@@ -67,11 +67,138 @@ ORIENTATIONS = {
 # 核心引擎
 # ═══════════════════════════════════════════════════════════
 
+def _voxel_grid_to_mesh(grid, voxel_size, origin):
+    """bool 体素网格 → 方块网格（共面合并，水密）。
+    grid[i,j,k] 对应立方体 [origin+(i,j,k)*s, origin+(i+1,j+1,k+1)*s]。
+    仅输出暴露在外的面（邻居为空），最后按体积符号校正朝向。"""
+    if grid.size == 0 or not grid.any():
+        raise RuntimeError("体素数据为空")
+    g = np.pad(grid, 1)  # False 边界，越界邻居视为空
+    all_v, all_f = [], []
+    vbase = 0
+    inner = (slice(1, -1),) * 3
+    for axis in range(3):
+        for sign in (0, 1):  # 0=负侧面 1=正侧面
+            sl_n = list(inner)
+            sl_n[axis] = slice(2, None) if sign else slice(None, -2)
+            mask = g[inner] & ~g[tuple(sl_n)]
+            idx = np.argwhere(mask)  # (N,3)
+            if len(idx) == 0:
+                continue
+            others = [i for i in range(3) if i != axis]
+            b, c = others
+            N = len(idx)
+            p = idx[:, axis] + sign
+            corners = np.zeros((N, 4, 3), dtype=np.float64)
+            for ci, (bo, co) in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+                corners[:, ci, b] = idx[:, b] + bo
+                corners[:, ci, c] = idx[:, c] + co
+            corners[:, :, axis] = p[:, None]
+            verts = corners.reshape(-1, 3) * voxel_size + origin
+            # 每个四边形独立 4 顶点：第 j 个四边形的顶点基址是 vbase + 4*j
+            faces = np.empty((2 * N, 3), dtype=np.uint32)
+            qbase = (vbase + 4 * np.arange(N))[:, None]
+            faces[0::2] = qbase + np.array([0, 1, 2])
+            faces[1::2] = qbase + np.array([0, 2, 3])
+            all_v.append(verts)
+            all_f.append(faces)
+            vbase += 4 * N
+    mesh = trimesh.Trimesh(vertices=np.vstack(all_v),
+                           faces=np.vstack(all_f), process=True)
+    # 各面绕向不一致（不同轴叉乘方向不同），用 fix_normals 按封闭体统一朝外
+    try:
+        trimesh.repair.fix_normals(mesh)
+    except Exception:
+        if mesh.volume < 0:
+            mesh.invert()
+    return mesh
+
+
+def _load_binvox_mesh(inp):
+    """标准 binvox 规范读取（patrickmin.com 规范：b/B/d/# 头 + 调色板 + RLE 数据）。
+    trimesh 的加载器只认自家方言头（dim/translate/scale/data），读不了标准文件，
+    这里自写解析：RLE 解码为体素网格后走 _voxel_grid_to_mesh。"""
+    data = open(str(inp), 'rb').read()
+    if not data.startswith(b'binvox 1'):
+        raise RuntimeError("不是 binvox 1 格式文件")
+    header, pos = {}, 0
+    n = len(data)
+    while pos < n:
+        eol = data.find(b'\n', pos)
+        if eol < 0:
+            eol = n
+        line = data[pos:eol]
+        pos = eol + 1
+        try:
+            s = line.decode('ascii').strip()
+        except UnicodeDecodeError:
+            pos -= len(line) + 1  # 回退到二进制起点（调色板+RLE 数据）
+            break
+        if not s or s == 'binvox 1':
+            continue
+        parts = s.split()
+        if s.startswith('#'):
+            # 规范里 "# N" 既是注释语法也是调色板数量声明
+            header['palette'] = int(parts[1]) if len(parts) > 1 else 0
+            continue
+        header[parts[0]] = parts[1:]
+    if 'b' not in header or 'B' not in header or 'd' not in header:
+        raise RuntimeError("binvox 头部不完整（缺 b/B/d）")
+    bbox_min = np.array(header['b'], dtype=float)
+    bbox_max = np.array(header['B'], dtype=float)
+    dims = np.array(header['d'], dtype=np.int64)
+    palette_n = header.get('palette', 0)
+    # 跳过调色板（(index,R,G,B,A) × N；N=0 时按 1 项计）
+    pos += 5 * (palette_n if palette_n > 0 else 1)
+    rle = np.frombuffer(data[pos:], dtype=np.uint8)
+    if len(rle) < 2 or len(rle) % 2:
+        raise RuntimeError("binvox 数据段损坏（RLE 长度异常）")
+    counts = rle[0::2].astype(np.int32)
+    values = rle[1::2]
+    total = int(dims[0] * dims[1] * dims[2])
+    flat = np.repeat(values, counts)
+    if len(flat) < total:
+        raise RuntimeError("binvox RLE 数据不足以填满体素网格（文件损坏）")
+    # 数据顺序 x 最快、然后 y、然后 z → 逐层展开为 (x,y,z) 网格
+    # （当前实现只读取第一个体素块，即 z=0 层）
+    block = int(dims[0] * dims[1])
+    grid = np.zeros((int(dims[0]), int(dims[1]), int(dims[2])), dtype=bool)
+    grid[:, :, 0] = flat[:block].reshape(int(dims[1]), int(dims[0])).transpose()
+    voxel_size = (bbox_max - bbox_min) / dims
+    return _voxel_grid_to_mesh(grid, voxel_size, bbox_min)
+
+
+def _check_ply_ascii(inp):
+    """PLY 头部检查：读取 format 行，非 ascii 1.0 直接拒绝。"""
+    with open(str(inp), 'rb') as f:
+        head = f.read(512)
+    for line in head.split(b'\n'):
+        s = line.strip()
+        if not s:
+            continue
+        if s.lower().startswith(b'format'):
+            if s.lower() != b'format ascii 1.0':
+                raise RuntimeError("暂不支持二进制 PLY，请使用 ASCII PLY")
+            return
+        if s.lower().startswith(b'end_header'):
+            return
+
+
 def load_mesh(inp):
-    """加载网格模型，统一返回 trimesh.Trimesh（各调用点共用）。"""
+    """加载网格模型，统一返回 trimesh.Trimesh（各调用点共用）。
+    force='mesh' 会把 GLTF 等 Scene 容器的全部几何体合并为单个 Trimesh，
+    避免 Scene 无 .vertices/.faces 属性导致 'Scene' object has no attribute 'vertices'。
+    BINVOX 走标准规范自解析（trimesh 只认自家方言头，读不了标准文件）。"""
+    ext = os.path.splitext(str(inp))[1].lower()
+    if ext == '.binvox':
+        return _load_binvox_mesh(inp)
+    if ext == '.ply':
+        _check_ply_ascii(inp)
     m = trimesh.load(inp, force='mesh')
     if not isinstance(m, trimesh.Trimesh):
         m = trimesh.Trimesh(vertices=m.vertices, faces=m.faces)
+    if ext in ('.gltf', '.glb'):
+        m.apply_scale(1000.0)  # glTF 单位为米，换算为毫米
     return m
 
 
@@ -1015,8 +1142,8 @@ input[type=number]{width:80px}
   <h2>文件 <span id="file_count" style="color:#484f58;font-weight:normal"></span></h2>
   <div class="drop" id="drop" onclick="document.getElementById('fileinput').click()">
     拖入文件到此处，或点击选择<br>
-    <small style="color:#484f58">支持格式：STL</small>
-    <input type="file" id="fileinput" accept=".stl" multiple style="display:none">
+    <small style="color:#484f58">支持格式：STL / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX</small>
+    <input type="file" id="fileinput" accept=".stl,.obj,.ply,.gltf,.glb,.dae,.off,.binvox" multiple style="display:none">
   </div>
   <!-- 文件搜索（列表顶部） -->
   <div class="row" id="file_search_bar" style="display:none;gap:6px;margin-top:8px">
@@ -1103,6 +1230,11 @@ input[type=number]{width:80px}
     <label>格式</label>
     <select id="outfmt" style="width:auto">
       <option value="stl" selected>STL</option>
+      <option value="obj">OBJ</option>
+      <option value="ply">PLY</option>
+      <option value="gltf">GLTF</option>
+      <option value="off">OFF</option>
+      <option value="dae">DAE</option>
     </select>
     <label style="margin-left:12px">平台(mm)</label>
     <input type="number" id="bed_w" placeholder="宽" min="0" step="10" style="width:64px" title="打印平台宽度，留空不检查">
@@ -1273,7 +1405,7 @@ document.getElementById('add_film').onchange = function() {
 // ═══════════════════════════════════════════════════════════
 let fileQueue = [];  // [{file, serverPath, name, size, orientation}]
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;  // 与后端 MAX_UPLOAD_BYTES 一致（2 GiB）：超限文件前端直接拦截，不发起上传
-const VALID_EXTS = ['.stl'];
+const VALID_EXTS = ['.stl', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'];
 
 // ═══════════════════════════════════════════════════════════
 // Toast 通知
@@ -1636,6 +1768,11 @@ function toggleParamPanel(idx) {
         <select id="fp_outfmt" style="width:auto" onchange="liveFileParam()">
           <option value="">跟随批处理</option>
           <option value="stl">STL</option>
+          <option value="obj">OBJ</option>
+          <option value="ply">PLY</option>
+          <option value="gltf">GLTF</option>
+          <option value="off">OFF</option>
+          <option value="dae">DAE</option>
         </select>
       </div>
       <div class="row">

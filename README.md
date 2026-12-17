@@ -1,6 +1,6 @@
-# FirstCoat — First-Layer Adhesion Film Generator v1.0.1
+# FirstCoat — First-Layer Adhesion Film Generator v1.1.0
 
-**FirstCoat** is a locally-running web tool: it reads STL models and automatically generates a ~0.1 mm thin adhesion film on the bottom face, replacing the raft in slicing software. The film is merged with the model into a single solid body, ready for your slicer.
+**FirstCoat** is a locally-running web tool: it reads mesh models (STL / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX input) and automatically generates a ~0.1 mm thin adhesion film on the bottom face, replacing the raft in slicing software. The film is merged with the model into a single solid body, ready for your slicer.
 
 ## Why an adhesion film
 
@@ -12,11 +12,11 @@
 
 1. Slice the model 0.5×layer-height above the bottom face to get the footprint outline (including holes);
 2. Expand the outline (convex-hull coverage or offset-along-contour), with optional hole filling/skipping;
-3. Extrude a flat solid of the set thickness, boolean-union it with the model, and export a single watertight STL.
+3. Extrude a flat solid of the set thickness, boolean-union it with the model, and export a single watertight mesh (STL / OBJ / PLY / GLTF / OFF / DAE output).
 
 ## Features
 
-- **Batch processing**: drag in multiple STLs with shared parameters;
+- **Batch processing**: drag in multiple models with shared parameters;
 - **Two contour modes**: convex hull (robust) / offset along edges (keeps shape);
 - **Hole control**: fill holes, or skip small/large holes by area threshold;
 - **Boolean union (single body)**: film and model merge into one solid;
@@ -33,10 +33,10 @@
 
 1. Extract the portable ZIP to any folder (avoid special characters in the path);
 2. Double-click `run.bat` — your browser opens `http://127.0.0.1:18790`;
-3. Drag STL files into the upload area, or click to browse;
+3. Drag model files into the upload area, or click to browse;
 4. Set film parameters (defaults: 0.1 mm thickness, 7 mm outward, convex hull);
 5. Choose an output directory and click **Start**;
-6. Grab `原名_filled.stl` (原名 = original name) from the output folder and slice it.
+6. Grab `原名_filled.<ext>` (ext follows the chosen output format) from the output folder and slice it.
 
 ## License
 

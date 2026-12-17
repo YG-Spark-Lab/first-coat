@@ -1,16 +1,18 @@
 # -*- coding: utf-8 -*-
-"""FirstCoat v1.0.1 release builder.
+"""FirstCoat v1.1.0 release builder.
 
 Builds the 2 portable editions + source zip + SHA256SUMS:
-  FirstCoat-v{V}-win64-STL-only-{zh-CN|en-US}.zip
+  FirstCoat-v{V}-win64-native.zip
+  FirstCoat-v{V}-win64-STL-only.zip
   first-coat-v{V}-source.zip
   SHA256SUMS.txt
 
-v1.0.0 is natively STL-only: INPUT_EXTS={'.stl'}, OUTPUT_FORMATS=['stl'].
-There is no full/STL-only variant split in this version — every edition
-is STL-only by construction, so no source patching is required.
-The en-US edition ships the same Chinese-UI firstcoat.py with English
-documentation (README.txt); the English UI arrives in v1.7.0.
+v1.1.0 introduces the variant split: the native edition gates
+INPUT_EXTS = 8 mesh formats (STL/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX) and
+OUTPUT_FORMATS = 6 (STL/OBJ/PLY/GLTF/OFF/DAE); the STL-only edition keeps
+INPUT_EXTS={'.stl'}, OUTPUT_FORMATS=['stl']. Both share one Chinese-UI
+firstcoat.py differing only in gate constants; the English UI arrives in
+v1.7.0. check_stl_only() validates the STL-only variant source.
 
 Usage:
   python build_variants.py --runtime <path-to-runtime-dir>   # full build into dist/
@@ -25,7 +27,7 @@ import re
 
 ROOT = pathlib.Path(__file__).resolve().parent
 DIST = ROOT / 'dist'
-VERSION = '1.0.1'
+VERSION = '1.1.0'
 
 
 def check_stl_only(src_path):
@@ -112,8 +114,8 @@ def main():
 
     DIST.mkdir(exist_ok=True)
     plan = [
-        ('FirstCoat-v%s-win64-STL-only-zh-CN' % VERSION, True),
-        ('FirstCoat-v%s-win64-STL-only-en-US' % VERSION, False),
+        ('FirstCoat-v%s-win64-native' % VERSION, True),
+        ('FirstCoat-v%s-win64-STL-only' % VERSION, True),
     ]
     built = []
     for name, zh_ed in plan:
