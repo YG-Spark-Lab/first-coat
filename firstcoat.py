@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.1.1 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.1.2 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 
 # 支持的输入/输出格式
 INPUT_EXTS = {'.stl', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
@@ -159,11 +159,8 @@ def _load_binvox_mesh(inp):
     flat = np.repeat(values, counts)
     if len(flat) < total:
         raise RuntimeError("binvox RLE 数据不足以填满体素网格（文件损坏）")
-    # 数据顺序 x 最快、然后 y、然后 z → 逐层展开为 (x,y,z) 网格
-    # （当前实现只读取第一个体素块，即 z=0 层）
-    block = int(dims[0] * dims[1])
-    grid = np.zeros((int(dims[0]), int(dims[1]), int(dims[2])), dtype=bool)
-    grid[:, :, 0] = flat[:block].reshape(int(dims[1]), int(dims[0])).transpose()
+    # 数据顺序 x 最快、然后 y、然后 z → 展开为完整 (x,y,z) 网格（全层）
+    grid = flat[:total].reshape(int(dims[2]), int(dims[1]), int(dims[0])).transpose(2, 1, 0) > 0
     voxel_size = (bbox_max - bbox_min) / dims
     return _voxel_grid_to_mesh(grid, voxel_size, bbox_min)
 
@@ -295,6 +292,30 @@ def _extrude_robust(poly, thickness):
     return trimesh.creation.extrude_triangulation(vertices=v, faces=f, height=thickness)
 
 
+def _export_coff(mesh, path):
+    """COFF 导出（带顶点法线）：trimesh 原生 OFF 输出不带法线（B3），此处自写。
+    格式：COFF 头 + "顶点数 0 面数" + 每顶点 6 个浮点（法线3+位置3）+ 每面 "3 i j k"。"""
+    verts = np.asarray(mesh.vertices, dtype=np.float64)
+    norms = np.asarray(mesh.vertex_normals, dtype=np.float64)
+    faces = np.asarray(mesh.faces)
+    nv = np.column_stack([norms, verts])  # (N,6)
+    with open(str(path), 'w', encoding='ascii') as f:
+        f.write('COFF \n')
+        # COFF 标准计数行只有两个数（顶点数 面数）；写成 OFF 的三段式 "V 0 F"
+        # 会被 trimesh 等解析器误读为面数=0
+        f.write(f'{len(verts)} {len(faces)}\n')
+        f.write('\n'.join(' '.join(f'{x:.6f}' for x in row) for row in nv) + '\n')
+        f.write('\n'.join(f'3 {a} {b} {c}' for a, b, c in faces) + '\n')
+
+
+def _export_mesh(result, out):
+    """导出网格（格式由扩展名决定）。OFF 走自写 COFF（带顶点法线）。"""
+    if str(out).lower().endswith('.off'):
+        _export_coff(result, out)
+    else:
+        result.export(out)
+
+
 def generate_film(inp, out, cfg, log=print):
     """
     核心生成流程：加载模型 → 截面提取 → 薄膜生成 → 布尔并集 → 导出
@@ -412,8 +433,8 @@ def generate_film(inp, out, cfg, log=print):
     else:
         result = trimesh.util.concatenate([mesh] + films)
 
-    # 导出（格式由输出文件扩展名决定）
-    result.export(out)
+    # 导出（格式由输出文件扩展名决定；OFF 走 COFF 带法线）
+    _export_mesh(result, out)
     log(f"  完成！{out}")
     log(f"  薄膜 {film_area:.0f} mm²，{len(films)} 块，{cfg['thickness']}mm")
 
@@ -430,7 +451,7 @@ def convert_only(inp, out, cfg, log=print):
         mesh = apply_orientation(mesh, orient)
         log(f"  朝向：{label}")
 
-    mesh.export(out)
+    _export_mesh(mesh, out)
     log(f"  完成！{out}")
 
 
