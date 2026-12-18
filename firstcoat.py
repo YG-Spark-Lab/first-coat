@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.1.2 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.2.0 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 
 # 支持的输入/输出格式
 INPUT_EXTS = {'.stl', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
@@ -753,7 +753,7 @@ def _fmt_num(v):
 
 
 def name_params_from_cfg(cfg):
-    """把当前参数折算成文件名占位符的值（模板命名用）"""
+    """把当前参数折算成文件名占位符的值（拼图式命名用）"""
     return {
         'thickness': _fmt_num(cfg.get('thickness', 0.1)),
         'outward': _fmt_num(cfg.get('outward', 7.0)),
@@ -1107,6 +1107,11 @@ input[type=number]{width:80px}
 .fm-footer{display:flex;gap:8px;padding:10px 16px 14px;align-items:center}
 .fm-syslink{color:#58a6ff;font-size:12px;cursor:pointer;border-bottom:1px dashed transparent;transition:.12s}
 .fm-syslink:hover{border-bottom-color:#58a6ff}
+.file-tab{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:6px;border:1px solid #30363d;background:#161b22;color:#8b949e;font-size:12px;cursor:pointer;max-width:200px;user-select:none}
+.file-tab .ft-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-tab.active{background:#0d1b2a;border-color:#58a6ff;color:#58a6ff}
+.file-tab .ft-x{opacity:.6;font-weight:bold}
+.file-tab .ft-x:hover{opacity:1;color:#f85149}
 </style>
 </head>
 <body>
@@ -1114,6 +1119,10 @@ input[type=number]{width:80px}
 <div style="position:relative">
 <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAOH0lEQVR4nK1a6Y8j21U/d6vNS7vd6/Q23T3LexHzeC9EkRB8gKBABEh8QShSCJvyZ+RL/g+kKEjAlwi+ICHWL08QKRBgeLyXN/NmpvfuGbvdtrttl2u5957olu1uL1W2Z8jpVqlcVffe8zvrPaeKWIV7cEcEAGEGkeQ4/hj2b6TfnT4W7tYloywMLt6djA/ns9gdWzuTlcHt2ytjq2aNJePXR9hLnWQE4hiAdMkl0s2UwRzPZxFJW32S6bHlyPAtOp2V1HXSJhq+Qiaev+UAR1UEKXPMI6mhIeMAZnnA7exTRDs8xzDH8yoQZuhtZAKaKpw5CNNGTJ8gAxhCGkLMnnGY5SEfmIV6ilG+MyEgmR4ASbr2hpx4Pr5HQE9b5e1m69GoV4ycz1x6wgcyaE4WETOVcyu51CQw6WCpJkreDcA8AdEs9v8wLDLHEulK4PMpegpv5N0saWIEmcpAJs2fid+d5tFgQtMzd7ocs0xoTnNIti6zH5p8ajxcDuh2PzWn/ud14tEFhmnc8lPyKs6QJQ6OE/uprGne1YQmpT0elQePJVcIIdQICLUewpmajDHbB2Y4w9v6wEzTumWd6TiK200E4G6eChu1SmBMBngY1UzqDm9syJ0U+NxZdr4Y02M9CiO/7pTX937z24Sxk4//pnt5zr0CsxzQCvvaIG+zxer5Bhlo8g4nGRQ082wTMrWJAJQQoEyFXRl0cqvbe1//1oNv/Glx+z4QaJ+fv/zHHxz+81+13xxxJ8dsF7QewIAMVaRa5uSydwDmoR6AiVKGUKRUB74M/cLG/v43/vjBb/1J4d6aDECFEgCYzZkD7Urt8F/+8tU//ODm9Atmu9zJAaKxqzm4nAJvDMCkjCfz/NCkxFiMDH0Vdhd23n/423+29/U/zK2UZRdUJIFSkpQGBFFrTQXnLnQbN0f/+tcv/v77zcPPmGVzJ4fYc/GZmT7djKcDGIT58SK1zz3KWIb+wt4Hj3/3O/d//ZtuuSB90LE0wcfY62ieGMAQHgTX/snHP3z+d3/eePmUOx5hItOlRxZN0U+qCWXsYe9mJYZ7FfPC8kd/9N2HX/t96tlhB7SUlNGxZcgQBuzDUIRyp0hAwhf/9MP//v73VOeKMJ7srrODUMo9cyE1kU146ihLyYFh1PY+/Gbw5FtnFeo3YkE14xQH+3tMaHg68zO5xoSwHNKuBc9+8uo8+pDv/AaoLhCaYuR3E0wknIFks/LAAG5qPdgvfQEIbdbUlR+/vhJrS7haJo4FSpv/W/tD7FsTIlBGhCB+O3zx9OTop0ft+jV3SzrR52ABnJVsBs4wwDZlN5oBamj3iYicMcYhivHoQr2uwVqZri1T1yJKE6XNEwCgNTBBhU0618Hz/zo6/vyoc+NzwW3XJoKrZF5CSGJgqZE6q5IeLSnnpgECI7iBjCkIDlLCSUVX6kYV60vUtYlURkvCgs51cPT50YlhvSMM65axJp1oqp/BCEHzlxaoU2XZp3kAjDbdeqcmziSh5vahxFQsBkrjWQWrV3qlTNfLVMvO0U+Ojz8/7ra7whK254BG1IMoDombU4rmSEBnMZ6JJhXAmCvdxpHkxIQVgpQCp5Ds1YaHGRiQaEPD2SVWr8Lm//17u3EjbKsndUhYvwNOElkwZpKGRqQaNE0q0xml8BQAY/rrcX/bhErkRCgwCpwTTsf6WP3BaJ5iDFQMcaxt10rczhgI9EwdMTE/YhZiif0xipBwT/oRoI8h3SsyAUxY3xj3ibqBMxACqI2CD0IcEoMlieR9izMO3BuhNVJjcn2sic/2yn80orY4ujYBDpEGY0MUzL513h31pAbSUmJf9j3BM7AEWEKjbU4SGfWU0LPsW4UMoreJMMnBHHX/dsI9EpP4cjYUPYwFYQTCCGNlspPx74EsRsDMBjCqhL7SE7PhDDjTFiOOoKWStXHferxnuOLUdPjMjjSJz731ElS9MJXssc0siQ0l8jd2yAgzV9jeprXwC/r4UtYbgNoMkH3dTLWOPqRZeaAX4CgzrkWQeJa1siL2dsUHj91f3rSjR+pTTawkemCi/wRCr8mfiHyQxUyQNDHSJFzjH8lsnMpY5r6yaz/8vc6/HcSfvJQHJ7JaVe1O4miJHgbxKosm2+tD+TZxUdRSoWK5orOzw/f3cl993/vKrr2/xlZ58DQXCaQWEIWgAJUZ1/f6WxUSMA7KEoERopnhHihBBmiD5tpa8lZ/5b3u/nZw8KXwPw78Hz+TB4fRxXncbjNMitK7nlNKpZ/tAwR0HAEldqGUu3ff3thyP9pf+/avdjYLmhIWg+6Gsfa1y5BoyrQRvwSiEyNC44fmjCXcQ49pqhkYJJwiR+CoBMQejXiMHWE7jvjybv7D+1u/80uNv/hR8Mlh+OaifXEctpqASJmY6QO373b6WFUcF1a2Suu7TnkVHDtiKm613fPG+kK+U7Ibtu5E2tm9hsJheLooLz3oUgMDjSqISvwhMSrkxChBEM3NES2iGUgOpMjc+9baY+Ft6kgSz7FKlNudoFVtVXyf2663/Whxeadbv7yunrRr55SykfQxkPXwdnpo24v45Gt/oAgPOtfAKLG4FjRyqG+B2Cjd++D+xpcfsJ2VhgXXqitDgOtCfF4OLwq6JZgy1oEKqaYoVfXTHykdgsNQgBREuYQvs+IDu/TIspcJt0ieirxEfV6vPn315ulheHKVj8AKNI0URhKUdnIlRvCnH//tyI56IO50E0IAJ7+yvLXfalabtfN2p2FKEWoXCQ/Org8qnxz85/Ol/fWdjx7uvrcdlrymFwcrZ/YjISuL0dlCfOWS0AQbkIgFqjRVFtEF6u1Ypffswg4TBVNm5pE5N93Wq6Pn//Oy/uKC1H0nwgVJaKC0iafS80qLK9teYbl28iLJfTB3RUbI8u5X8+X1pXs75fUtDfFV7bTZrMQYE0sQx4o58bmOHOatL9x/srvxiw/55vKNBR0dxgHEjUJwXgqredXBi1c/JgVZeuwtPbK8dcZskqOiEIN8U3/92cH5p0ed84bVjrwYeIQkjHUQCmaVSuulxQ1UUD8/qh6/6DQv/ebBwJVHdjoZXQmEe1/6Ne7kQ7/FhVVe3Vze2rVyXqtdq9VO/aAFnFHH0oJ2qfY50pK7+nhj78NHy493VNFt07gby7hlt6tuu3W5tMOcMnOEyCOjN93GwfnRJy8rz89U3fdicCQhoQI/IFK5dr68tJXLLQU3N5WDZ/WLwzgKLScHoJqvP50w9fGS8g4DonYKKwvrj5x8GQiNw65WKl9aWt3aW1hZDVVQq51eX1ckKmpZKFgsiC8wyvHCZnnvyf7OkwcLGyshB193CeEOsRyFnTf1g89eHnx20DqpiXbsSSJigCCGMGTAioWl8uIWI1bj4rR69LxVr1DKuO0RAjLsdFuvo+416VVtowY/qYHBHS0BiJ1fzJW3cqUNZnkyDmUUWLZTXt9e2bpPbdFsvqldnXYjH4SgFtcW7QrwuWbl3MbDzfc/em/r0Q4AvD44e/a/X5x+cSobvhuiY6xFYxCTWNrCWVzcLBZXo1b78vjl5dmrqNsRlsMsR6so8puhfyXDdpIJWYoHZGig9yuJ6FoiKm7nvNK9/NKO7ZU0YBz4AFgsr61u7eWXlvzwplo5arVqmgK1bRAsYtjhKF1WWi1RQq4qDd6VOUUtSSCUGIYUoZBfWlzcsEW+dVmtHH7erJ4DIrddypgM/dC/ivyGkkGyhzLZezwPDKLQZFdioslKALVCLSnjTn45t7TjLqxSbssokHHkePnVzb3F9Q1Nsd44q9cvwjigXBBbICOhigHAIowqgnGMUWRxu1S+VyptYCgvj19Vj18E/jXjglsuahV3m4F/JYMbo3/C0mxmzAVGTGismJtUiNbK7LMst+iVNnLlbcsraq2ioMsYW1heX93ed4v5m1btsnritxvJXoSZbKYUAfC84uLytueWuo1G5fBZ/c2xklLYHmVcxd3IrxtriXzT8qcsrZWbhmEUwCwa1AbGrrSi3HKLa7nytltcJYwZR5dxrlBa2d5fWFmLZbdePe12bgDRyS8slDeoZvWLk8rRs851jVIuHBcQ4uAm7NSi4Fqr2GxZ+yKf2ahLMaH5X7f2Nv2mJaGVJIQIbyFf3vYWN4SdU0rGQZdbVnltq7y2yS1baRV22tXjF1dnB3EUCMtlwlJxEPmN0K/JqGOk2Bf5HDRR5KQBSO3dp3bIkn43aqlRc+F6pXXj6PklAIgDH7WmnMswDFoNraWwXUKoijpBuxZ261qGA5FP+a5llIdhFgZlJ7EKG5lA52m5jzo6oczOL+XL225pnQtHKxUHXRl2Eytvhp1aHLYQFaEsaQpididxqA+SRQMTSgPwbtRXSKwRLTvvLqwJp6ilDP1m5F+pOEjqm1kOamhUIalvQvo/+z6QgXTEeKZreehuvz5Wvd5/v8NOWL/7OV6nk+zZRtmf7HYlc8zR2OqPTItlQ285BkV8v2tJCCN8kDvvyowxjsn0JTNB9X4nV3oA7qr/iTHZZjheXg9hGFogm9eZBk5gDuKz/HTc6FLWHhHwbJefb6GZlNKVmBJ0psMbHj79zdykIeHEA0Mt2PHrKY1fmjbjXf8/ba7pMs4y8Ymv5UZ+ktGTyeWGORlZfcobmtQPGYZxpr7WeivzwKGL88wwb2dujLnhRvEYhsm1U51vcs55eCXzDJnpxFmzT7n4FjkcxgHj28alrK9V5o8GU8amviya7lEk4/rtFZwO4HaBVElM/1x0JqVtDSD169m3oJmZ+B04znKDsWem/HwLyuqNTvk4ch6a2hnHnw/rkNCYCc37ZmoOykoCP2f6GSUx/k+1JoNGAAAAAElFTkSuQmCC" alt="" style="height:30px;width:30px;border-radius:7px;vertical-align:middle;margin-right:9px"><h1>FirstCoat <span>v''' + VERSION + r''' — 首层附着膜生成器</span>
 </h1>
+<div style="display:flex;gap:8px;margin-top:8px;justify-content:flex-end">
+  <button class="btn secondary" onclick="toggleTopPanel('mem')" style="padding:3px 12px;font-size:12px">⚙ 记忆&amp;配置</button>
+  <button class="btn secondary" onclick="toggleTopPanel('log')" style="padding:3px 12px;font-size:12px">📋 日志</button>
+</div>
 <div class="top-panel" id="top_mem_panel" style="display:none">
   <div class="row">
     <label class="check"><input type="checkbox" id="memory" checked>记忆模式（自动保存设置）</label>
@@ -1128,7 +1137,7 @@ input[type=number]{width:80px}
 <div class="top-panel" id="top_log_panel" style="display:none">
   <div style="display:flex;gap:6px;margin-bottom:6px;justify-content:flex-end">
     <button class="btn secondary" style="padding:2px 10px;font-size:11px" onclick="exportLog()">导出</button>
-    <button class="btn secondary" style="padding:2px 10px;font-size:11px" onclick="document.getElementById('log').innerHTML=''">清空</button>
+    <button class="btn secondary" style="padding:2px 10px;font-size:11px" onclick="allLogs=[];renderLogPanel()">清空</button>
   </div>
   <div class="log" id="log"></div>
 </div>
@@ -1146,6 +1155,8 @@ input[type=number]{width:80px}
     <small style="color:#484f58">支持格式：STL / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX</small>
     <input type="file" id="fileinput" accept=".stl,.obj,.ply,.gltf,.glb,.dae,.off,.binvox" multiple style="display:none">
   </div>
+  <!-- 文件标签页（列表顶部，点击切换当前文件） -->
+  <div id="file_tabs" style="display:none;flex-wrap:wrap;gap:4px;margin-top:8px"></div>
   <!-- 文件搜索（列表顶部） -->
   <div class="row" id="file_search_bar" style="display:none;gap:6px;margin-top:8px">
     <label class="check" style="flex:0 0 auto;white-space:nowrap"><input type="checkbox" id="check_all" checked onchange="toggleCheckAll()">全选</label>
@@ -1225,7 +1236,19 @@ input[type=number]{width:80px}
   </div>
   <div class="row">
     <label>文件名格式</label>
-    <div class="col"><input type="text" id="outname_fmt" placeholder="留空 = 原名_filled.扩展名" spellcheck="false"></div>
+    <div class="col"><input type="text" id="outname_fmt" placeholder="留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接" spellcheck="false" oninput="nmPreview()"></div>
+    <button class="btn secondary" id="nm_toggle_btn" onclick="toggleNameBuilder()">🧩 拼名称</button>
+  </div>
+  <div id="name_builder" style="display:none;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 12px;margin:-2px 0 10px">
+    <div style="font-size:12px;color:#8b949e;margin-bottom:6px">点下面的词块往右拼，拼成你想要的文件名格式：</div>
+    <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">名称</span><span class="nm-chips" id="nm_g1"></span></div>
+    <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">参数</span><span class="nm-chips" id="nm_g2"></span></div>
+    <div style="margin-bottom:8px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">符号</span><span class="nm-chips" id="nm_g3"></span></div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="nmUndo()">撤销</button>
+      <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="nmClear()">清空</button>
+      <span id="nm_preview" style="font-size:12px;color:#3fb68b;font-family:Consolas,monospace"></span>
+    </div>
   </div>
   <div class="row">
     <label>格式</label>
@@ -1778,8 +1801,20 @@ function toggleParamPanel(idx) {
       </div>
       <div class="row">
         <label>文件名格式</label>
-        <input type="text" id="fp_name_tmpl" value="${(f.params && f.params.out_name_fmt) || ''}" placeholder="留空 = 原名_filled.扩展名" style="flex:1" onchange="liveFileParam()">
+        <input type="text" id="fp_name_tmpl" value="${(f.params && f.params.out_name_fmt) || ''}" placeholder="留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接" style="flex:1" oninput="fpnmPreview()" onchange="liveFileParam()">
+      <button class="btn secondary" id="fpnm_toggle_btn" onclick="toggleFpNameBuilder()">🧩 拼名称</button>
 
+      </div>
+      <div id="fp_name_builder" style="display:none;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 12px;margin:-2px 0 10px">
+        <div style="font-size:12px;color:#8b949e;margin-bottom:6px">点下面的词块往右拼，拼成你想要的文件名格式：</div>
+        <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">名称</span><span class="nm-chips" id="fpnm_g1"></span></div>
+        <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">参数</span><span class="nm-chips" id="fpnm_g2"></span></div>
+        <div style="margin-bottom:8px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">符号</span><span class="nm-chips" id="fpnm_g3"></span></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="fpnmUndo()">撤销</button>
+          <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="fpnmClear()">清空</button>
+          <span id="fpnm_preview" style="font-size:12px;color:#3fb68b;font-family:Consolas,monospace"></span>
+        </div>
       </div>
       <div class="pm-btns">
         <button class="btn secondary" onclick="resetFileParams(${idx})">恢复批处理参数值</button>
@@ -1788,6 +1823,8 @@ function toggleParamPanel(idx) {
     rows[idx].after(div);
     document.getElementById('fp_orientation').value = f.orientation || '';
     document.getElementById('fp_outfmt').value = (f.params && f.params.output_fmt) || '';
+    initFpNameBuilder();
+    fpnmPreview();
     // 展开后容器撑高到"刚好包含该文件行+自定义面板"（仅此一个文件行，该行滚到顶部），折叠时恢复原大小
     const fl = document.getElementById('filelist');
     if (fl) {
@@ -1863,6 +1900,7 @@ function resetFileParams(idx) {
 function selectFile(idx, e) {
     if (e) e.stopPropagation();
     selectedFileIdx = idx;
+    renderLogPanel();  // 切换标签页时刷新日志视图
     const f = fileQueue[idx];
     // 更新高亮
     document.querySelectorAll('.file-item').forEach((el, i) => {
@@ -1910,6 +1948,13 @@ function renderFileList() {
     document.getElementById('filelist_resize').style.display = hasFiles ? '' : 'none';
     document.getElementById('collapse_bar2').style.display = hasFiles ? '' : 'none';
     document.getElementById('file_count').textContent = hasFiles ? `(${fileQueue.length} 个文件)` : '';
+    // 渲染文件标签页（点击切换当前文件）
+    const tabs = document.getElementById('file_tabs');
+    tabs.style.display = hasFiles ? 'flex' : 'none';
+    tabs.innerHTML = fileQueue.map((f, i) => {
+        const active = (i === selectedFileIdx);
+        return `<div class="file-tab${active ? ' active' : ''}" onclick="selectFile(${i}, event)"><span class="ft-name">${esc(f.name)}</span><span class="ft-x" onclick="removeFile(${i});event.stopPropagation()" title="移除">×</span></div>`;
+    }).join('');
     // 渲染文件列表
     el.innerHTML = fileQueue.map((f, i) => {
         const ready = !!f.serverPath;
@@ -2216,6 +2261,184 @@ async function loadCfg() {
         toast('设置加载失败，使用界面默认值' + netHint(e), 'err');
     }
 }
+
+// ═══════════════════════════════════════════════════════════
+// 拼图式文件名编排
+// ═══════════════════════════════════════════════════════════
+const NM_GROUPS = [
+    { id: 'nm_g1', chips: [
+        ['原名称', '{stem}'], ['原文件名', '{name}'], ['扩展名', '{ext}'], ['大写扩展名', '{EXT}'],
+    ]},
+    { id: 'nm_g2', chips: [
+        ['厚度', '{thickness}'], ['外扩', '{outward}'],
+        ['轮廓(凸包/沿边)', '{mode}'], ['孔洞(填/不填)', '{holes}'],
+    ]},
+    { id: 'nm_g3', chips: [
+        ['下划线', '_'], ['短横线', '-'], ['点', '.'],
+    ]},
+];
+let nmStack = [];  // 记录每次追加的词块长度，供撤销用
+
+function initNameBuilder() {
+    for (const g of NM_GROUPS) {
+        const box = document.getElementById(g.id);
+        for (const [label, tok] of g.chips) {
+            const s = document.createElement('span');
+            s.className = 'nm-chip';
+            s.textContent = label;
+            s.onclick = () => nmAppend(tok);
+            box.appendChild(s);
+        }
+    }
+}
+
+function toggleNameBuilder() {
+    const p = document.getElementById('name_builder');
+    const show = p.style.display === 'none';
+    p.style.display = show ? 'block' : 'none';
+    document.getElementById('nm_toggle_btn').style.borderColor = show ? '#58a6ff' : '';
+    if (show) nmPreview();
+}
+
+function nmAppend(tok) {
+    const el = document.getElementById('outname_fmt');
+    el.value += tok;
+    nmStack.push(tok.length);
+    nmPreview();
+    el.focus();
+}
+
+function nmUndo() {
+    const el = document.getElementById('outname_fmt');
+    const n = nmStack.pop();
+    if (n) { el.value = el.value.slice(0, -n); nmPreview(); }
+}
+
+function nmClear() {
+    document.getElementById('outname_fmt').value = '';
+    nmStack = [];
+    nmPreview();
+}
+
+// 实时预览：用当前表单参数 + 队列第一个文件名试渲染（与后端 render_out_name 同规则）
+function nmPreview() {
+    const p = document.getElementById('nm_preview');
+    const tmpl = document.getElementById('outname_fmt').value.trim();
+    const ext = document.getElementById('outfmt').value;
+    if (!tmpl) { p.textContent = '留空 = 原名_filled.' + ext; return; }
+    let fname = (fileQueue && fileQueue.length) ? (fileQueue[0].name || '') : '';
+    fname = fname.split(/[\\/]/).pop() || 'model.' + ext;
+    const stem = fname.replace(/\.[^.]+$/, '');
+    const map = {
+        stem: stem, name: fname, ext: ext, EXT: ext.toUpperCase(),
+        thickness: parseFloat(document.getElementById('thickness').value) || 0.1,
+        outward: parseFloat(document.getElementById('outward').value) || 7,
+        mode: ((document.querySelector('input[name=mode]:checked') || {}).value === 'hull') ? '凸包' : '沿边',
+        holes: document.getElementById('fill_holes').checked ? '填孔' : '不填孔',
+        union: document.getElementById('boolean_union').checked ? '并集' : '非并集',
+        material: document.getElementById('material_sel').value,
+        film: document.getElementById('add_film').checked ? '膜' : '转换',
+    };
+    let out = tmpl;
+    for (const k of Object.keys(map)) out = out.split('{' + k + '}').join(String(map[k]));
+    for (const ch of '\\/:*?"<>|') out = out.split(ch).join('_');
+    out = out.trim().replace(/^\.+/, '');
+    if (!out) out = stem + '_filled.' + ext;
+    if (!out.includes('.')) out += '.' + ext;
+    p.textContent = '预览：' + out;
+}
+
+// ── 单文件面板的同款拼图（目标输入为 fp_name_tmpl，参数取该文件生效值）──
+let fpnmStack = [];
+
+function initFpNameBuilder() {
+    fpnmStack = [];
+    NM_GROUPS.forEach((g, i) => {
+        const box = document.getElementById('fpnm_g' + (i + 1));
+        if (!box) return;
+        for (const [label, tok] of g.chips) {
+            const s = document.createElement('span');
+            s.className = 'nm-chip';
+            s.textContent = label;
+            s.onclick = () => fpnmAppend(tok);
+            box.appendChild(s);
+        }
+    });
+}
+
+function toggleFpNameBuilder() {
+    const p = document.getElementById('fp_name_builder');
+    if (!p) return;
+    const show = p.style.display === 'none';
+    p.style.display = show ? 'block' : 'none';
+    document.getElementById('fpnm_toggle_btn').style.borderColor = show ? '#58a6ff' : '';
+    // 拼图面板展开/收起会改变自定义面板高度，同步撑开文件列表容器，避免词块被裁切遮挡
+    const fl = document.getElementById('filelist');
+    const panel = document.getElementById('open_param_panel');
+    const row = document.querySelectorAll('.file-item')[_openParamIdx];
+    if (fl && panel && row) {
+        requestAnimationFrame(() => {
+            const flR = fl.getBoundingClientRect();
+            const rowR = row.getBoundingClientRect();
+            fl.scrollTop += (rowR.top - flR.top);
+            fl.style.maxHeight = (rowR.height + panel.offsetHeight + 14) + 'px';
+            if (show) p.scrollIntoView({block: 'nearest'});
+        });
+    }
+    if (show) fpnmPreview();
+}
+
+function fpnmAppend(tok) {
+    const el = document.getElementById('fp_name_tmpl');
+    el.value += tok;
+    fpnmStack.push(tok.length);
+    fpnmPreview();
+    liveFileParam();
+    el.focus();
+}
+
+function fpnmUndo() {
+    const el = document.getElementById('fp_name_tmpl');
+    const n = fpnmStack.pop();
+    if (n) { el.value = el.value.slice(0, -n); fpnmPreview(); liveFileParam(); }
+}
+
+function fpnmClear() {
+    document.getElementById('fp_name_tmpl').value = '';
+    fpnmStack = [];
+    fpnmPreview();
+    liveFileParam();
+}
+
+function fpnmPreview() {
+    const p = document.getElementById('fpnm_preview');
+    const el = document.getElementById('fp_name_tmpl');
+    if (!p || !el) return;
+    const f = fileQueue[_openParamIdx];
+    const tmpl = el.value.trim();
+    const ext = document.getElementById('fp_outfmt').value || document.getElementById('outfmt').value;
+    if (!tmpl) { p.textContent = '留空 = 原名_filled.' + ext; return; }
+    let fname = (f && f.name) ? (f.name.split(/[\\/]/).pop() || ('model.' + ext)) : ('model.' + ext);
+    const stem = fname.replace(/\.[^.]+$/, '');
+    const c = f ? effRunCfg(f) : { thickness: 0.1, outward: 7, mode: 'hull', fill_holes: true, boolean_union: true, add_film: true };
+    const map = {
+        stem: stem, name: fname, ext: ext, EXT: ext.toUpperCase(),
+        thickness: c.thickness, outward: c.outward,
+        mode: (c.mode === 'hull') ? '凸包' : '沿边',
+        holes: c.fill_holes ? '填孔' : '不填孔',
+        union: c.boolean_union ? '并集' : '非并集',
+        material: document.getElementById('material_sel').value,
+        film: c.add_film ? '膜' : '转换',
+    };
+    let out = tmpl;
+    for (const k of Object.keys(map)) out = out.split('{' + k + '}').join(String(map[k]));
+    for (const ch of '\\/:*?"<>|') out = out.split(ch).join('_');
+    out = out.trim().replace(/^\.+/, '');
+    if (!out) out = stem + '_filled.' + ext;
+    if (!out.includes('.')) out += '.' + ext;
+    p.textContent = '预览：' + out;
+}
+
 
 // ═══════════════════════════════════════════════════════════
 // 操作：生成 / 检测
@@ -2573,28 +2796,39 @@ function fmRenderDirs(d) {
 // 日志轮询
 // ═══════════════════════════════════════════════════════════
 let _wasBusy = false;
+let allLogs = [];  // 日志行数组（{html, fileIdx}），支持按标签页过滤显示
+function logFileIdx(line) {
+    for (let i = 0; i < fileQueue.length; i++) {
+        if (fileQueue[i].name && line.includes(fileQueue[i].name)) return i;
+    }
+    return null;
+}
+function renderLogPanel() {
+    const el = document.getElementById('log');
+    // v1.2.0 已知缺陷：未按当前标签页过滤，所有文件日志混显（多标签页日志串扰）
+    el.innerHTML = allLogs.map(l => l.html).join('');
+    el.scrollTop = el.scrollHeight;
+}
 async function pollLogs() {
     try {
         const r = await fetch('/api/logs');
         const logs = await r.json();
         if (logs.length) {
-            const el = document.getElementById('log');
             logs.forEach(l => {
                 let cls = '';
                 if (l.includes('✅')) cls = 'ok';
                 else if (l.includes('❌')) cls = 'err';
                 else if (l.includes('警告')) cls = 'warn';
-                else if (l.startsWith('[') && l.includes(']')) cls = '';
                 const timeMatch = l.match(/^\[\d{2}:\d{2}:\d{2}\]\s/);
                 const time = timeMatch ? timeMatch[0] : '';
                 const msg = timeMatch ? l.replace(timeMatch[0], '') : l;
                 const timeHtml = time ? `<span class="time">${time}</span> ` : '';
-                // insertAdjacentHTML 只解析新增片段，避免 innerHTML+= 每次重解析整个日志
-                el.insertAdjacentHTML('beforeend', cls
+                const html = cls
                     ? `${timeHtml}<span class="${cls}">${esc(msg)}</span>\n`
-                    : `${timeHtml}${esc(msg)}\n`);
+                    : `${timeHtml}${esc(msg)}\n`;
+                allLogs.push({ html, fileIdx: logFileIdx(l) });
             });
-            el.scrollTop = el.scrollHeight;
+            renderLogPanel();
         }
         const s = await fetch('/api/status');
         const d = await s.json();
@@ -2606,6 +2840,9 @@ async function pollLogs() {
             setBusy(false);
             const r = d.last_result;
             if (r) toast((r.ok ? '✅ ' : '❌ ') + r.msg, r.ok ? 'ok' : 'err', true);
+            // v1.2.0 已知缺陷：生成完成后日志面板自动收起
+            const _lp = document.getElementById('top_log_panel');
+            if (_lp.style.display === 'block') toggleTopPanel('log');
             _wasBusy = false;
         }
     } catch (e) {}
@@ -2706,6 +2943,7 @@ async function generateBatchSummary() {
 
 loadCfg();
 renderFileList();
+initNameBuilder();
 pollLogs();
 </script>
 </body>
