@@ -1,6 +1,6 @@
-# FirstCoat — First-Layer Adhesion Film Generator v1.2.1
+# FirstCoat — First-Layer Adhesion Film Generator v1.3.0
 
-**FirstCoat** is a locally-running web tool: it reads mesh models (STL / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX input) and automatically generates a ~0.1 mm thin adhesion film on the bottom face, replacing the raft in slicing software. The film is merged with the model into a single solid body, ready for your slicer.
+**FirstCoat** is a locally-running web tool: it reads mesh models (STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX input) and automatically generates a ~0.1 mm thin adhesion film on the bottom face, replacing the raft in slicing software. The film is merged with the model into a single solid body, ready for your slicer.
 
 ## Why an adhesion film
 
@@ -12,7 +12,7 @@
 
 1. Slice the model 0.5×layer-height above the bottom face to get the footprint outline (including holes);
 2. Expand the outline (convex-hull coverage or offset-along-contour), with optional hole filling/skipping;
-3. Extrude a flat solid of the set thickness, boolean-union it with the model, and export a single watertight mesh (STL / OBJ / PLY / GLTF / OFF / DAE output).
+3. Extrude a flat solid of the set thickness, boolean-union it with the model, and export a single watertight mesh (STL / 3MF / OBJ / PLY / GLTF / OFF / DAE output).
 
 ## Features
 

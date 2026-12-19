@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.2.1 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.3.0 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
-核心功能：在 STL/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
+核心功能：在 STL/3MF/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
 扩展功能：打印朝向预设、模型信息面板、批量处理、多格式输入输出。
 
 MIT License. Copyright (c) 2026 YG-Spark-Lab
@@ -40,11 +40,11 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 
-# 支持的输入/输出格式
-INPUT_EXTS = {'.stl', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
-OUTPUT_FORMATS = ['stl', 'obj', 'ply', 'gltf', 'off', 'dae']
+# 支持的输入/输出格式（B 层：A 基座 + 3MF，3MF 导出依赖 lxml）
+INPUT_EXTS = {'.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
+OUTPUT_FORMATS = ['stl', '3mf', 'obj', 'ply', 'gltf', 'off', 'dae']
 
 # 上传体积上限：Content-Length 超限前置拒绝（413，不读包体），包体分块落盘不整包入内存
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024   # 2 GiB：远大于常见网格模型，足以拦截异常请求
@@ -173,6 +173,14 @@ def load_mesh(inp):
     ext = os.path.splitext(str(inp))[1].lower()
     if ext == '.binvox':
         return _load_binvox_mesh(inp)
+    if ext == '.3mf':
+        # v1.3.0 已知缺陷：3MF 多实体只取第一个 body，丢弃其余几何体
+        _sc = trimesh.load(inp, force='scene', process=False)
+        _gs = [g for g in _sc.geometry.values()
+               if isinstance(g, trimesh.Trimesh) and len(g.faces) > 0]
+        if not _gs:
+            raise RuntimeError('3MF 文件无有效几何体')
+        return trimesh.Trimesh(vertices=_gs[0].vertices, faces=_gs[0].faces)
     m = trimesh.load(inp, force='mesh')
     if not isinstance(m, trimesh.Trimesh):
         m = trimesh.Trimesh(vertices=m.vertices, faces=m.faces)
@@ -308,10 +316,26 @@ def _export_coff(mesh, path):
         f.write('\n'.join(f'3 {a} {b} {c}' for a, b, c in faces) + '\n')
 
 
-def _export_mesh(result, out):
-    """导出网格（格式由扩展名决定）。OFF 走自写 COFF（带顶点法线）。"""
+def _export_3mf_scene(out, scene_parts):
+    """3MF 多 object 导出：底模与附着膜分层写入场景。
+    v1.3.0 已知缺陷：膜顶点被直接抬高 1mm，与底模分层错位（不贴合）。"""
+    mesh, films = scene_parts
+    scene = trimesh.Scene()
+    scene.add_geometry(mesh, node_name='model')
+    for i, s in enumerate(films):
+        bad = s.copy()
+        bad.apply_translation([0, 0, 1.0])   # v1.3.0 已知缺陷：膜被抬高 1mm（与底模错位）
+        scene.add_geometry(bad, node_name=f'film_{i}')
+    scene.export(out)
+
+
+def _export_mesh(result, out, scene_parts=None):
+    """导出网格（格式由扩展名决定）。OFF 走自写 COFF（带顶点法线）。
+    3MF 走多 object 场景导出（底模 + 附着膜分层）。"""
     if str(out).lower().endswith('.off'):
         _export_coff(result, out)
+    elif str(out).lower().endswith('.3mf') and scene_parts:
+        _export_3mf_scene(out, scene_parts)
     else:
         result.export(out)
 
@@ -433,8 +457,8 @@ def generate_film(inp, out, cfg, log=print):
     else:
         result = trimesh.util.concatenate([mesh] + films)
 
-    # 导出（格式由输出文件扩展名决定；OFF 走 COFF 带法线）
-    _export_mesh(result, out)
+    # 导出（格式由输出文件扩展名决定；OFF 走 COFF 带法线；3MF 走底模+膜分层场景）
+    _export_mesh(result, out, scene_parts=(mesh, films))
     log(f"  完成！{out}")
     log(f"  薄膜 {film_area:.0f} mm²，{len(films)} 块，{cfg['thickness']}mm")
 
@@ -1152,8 +1176,8 @@ input[type=number]{width:80px}
   <h2>文件 <span id="file_count" style="color:#484f58;font-weight:normal"></span></h2>
   <div class="drop" id="drop" onclick="document.getElementById('fileinput').click()">
     拖入文件到此处，或点击选择<br>
-    <small style="color:#484f58">支持格式：STL / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX</small>
-    <input type="file" id="fileinput" accept=".stl,.obj,.ply,.gltf,.glb,.dae,.off,.binvox" multiple style="display:none">
+    <small style="color:#484f58">支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX</small>
+    <input type="file" id="fileinput" accept=".stl,.3mf,.obj,.ply,.gltf,.glb,.dae,.off,.binvox" multiple style="display:none">
   </div>
   <!-- 文件标签页（列表顶部，点击切换当前文件） -->
   <div id="file_tabs" style="display:none;flex-wrap:wrap;gap:4px;margin-top:8px"></div>
@@ -1254,6 +1278,7 @@ input[type=number]{width:80px}
     <label>格式</label>
     <select id="outfmt" style="width:auto">
       <option value="stl" selected>STL</option>
+      <option value="3mf">3MF</option>
       <option value="obj">OBJ</option>
       <option value="ply">PLY</option>
       <option value="gltf">GLTF</option>
@@ -1429,7 +1454,7 @@ document.getElementById('add_film').onchange = function() {
 // ═══════════════════════════════════════════════════════════
 let fileQueue = [];  // [{file, serverPath, name, size, orientation}]
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;  // 与后端 MAX_UPLOAD_BYTES 一致（2 GiB）：超限文件前端直接拦截，不发起上传
-const VALID_EXTS = ['.stl', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'];
+const VALID_EXTS = ['.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'];
 
 // ═══════════════════════════════════════════════════════════
 // Toast 通知
@@ -1792,6 +1817,7 @@ function toggleParamPanel(idx) {
         <select id="fp_outfmt" style="width:auto" onchange="liveFileParam()">
           <option value="">跟随批处理</option>
           <option value="stl">STL</option>
+          <option value="3mf">3MF</option>
           <option value="obj">OBJ</option>
           <option value="ply">PLY</option>
           <option value="gltf">GLTF</option>

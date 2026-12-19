@@ -1,6 +1,10 @@
 # Core geometry stack (versions verified against the bundled runtime)
 numpy>=2.0
 trimesh>=5.2
+# XML parsing (trimesh transitive): 3MF export needs lxml.
+# Floor pinned to the 2026-04 security release: CVE-2026-41066
+# (XXE via iterparse/ETCompatXMLParser, CVSS 7.5) affects <6.1.0.
+lxml>=6.1.0
 shapely>=2.0
 mapbox-earcut
 manifold3d>=4.0
