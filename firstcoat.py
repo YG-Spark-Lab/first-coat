@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.2.0 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.2.1 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 # 支持的输入/输出格式
 INPUT_EXTS = {'.stl', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
@@ -1907,6 +1907,10 @@ function selectFile(idx, e) {
         el.style.borderColor = (i === idx) ? '#58a6ff' : '';
         el.style.background = (i === idx) ? '#0d1b2a' : '';
     });
+    // v1.2.1 修复：标签页高亮跟随当前选中文件
+    document.querySelectorAll('#file_tabs > .file-tab').forEach((el, i) => {
+        el.classList.toggle('active', i === idx);
+    });
     // 显示模型信息：有缓存秒显，无缓存则请求
     if (f && f.info) {
         displayModelInfo(f.info);
@@ -2805,8 +2809,10 @@ function logFileIdx(line) {
 }
 function renderLogPanel() {
     const el = document.getElementById('log');
-    // v1.2.0 已知缺陷：未按当前标签页过滤，所有文件日志混显（多标签页日志串扰）
-    el.innerHTML = allLogs.map(l => l.html).join('');
+    // v1.2.1 修复：按当前选中文件标签过滤日志（fileIdx 为 null 的通用行始终显示）
+    const rows = (selectedFileIdx < 0) ? allLogs
+        : allLogs.filter(l => l.fileIdx === selectedFileIdx || l.fileIdx == null);
+    el.innerHTML = rows.map(l => l.html).join('');
     el.scrollTop = el.scrollHeight;
 }
 async function pollLogs() {
@@ -2840,9 +2846,6 @@ async function pollLogs() {
             setBusy(false);
             const r = d.last_result;
             if (r) toast((r.ok ? '✅ ' : '❌ ') + r.msg, r.ok ? 'ok' : 'err', true);
-            // v1.2.0 已知缺陷：生成完成后日志面板自动收起
-            const _lp = document.getElementById('top_log_panel');
-            if (_lp.style.display === 'block') toggleTopPanel('log');
             _wasBusy = false;
         }
     } catch (e) {}
