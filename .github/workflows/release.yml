@@ -18,40 +18,11 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Release gates (version / metadata / forward refs)
+        run: python check_release_gates.py "${{ github.ref_name }}"
+
       - name: Run regression tests
         run: python tests/test_regression.py
-
-      - name: Validate edition gates (code check)
-        shell: python
-        run: |
-          import re
-          import sys
-
-          src = open('firstcoat.py', encoding='utf-8').read()
-
-          ver = re.search(r'^VERSION = "([^"]+)"', src, re.M)
-          assert ver and ver.group(1) == '1.3.1', 'VERSION must be 1.3.1, got %s' % (ver and ver.group(1))
-          print('[OK] VERSION = 1.3.1')
-
-          m = re.search(r"INPUT_EXTS = \{([^}]*)\}", src)
-          assert m, 'INPUT_EXTS anchor not found'
-          ins = sorted(set(re.findall(r"'([.][a-z0-9]+)'", m.group(1))))
-          want_in = ['.3mf', '.binvox', '.dae', '.glb', '.gltf', '.obj', '.off', '.ply', '.stl']
-          assert ins == want_in, 'INPUT_EXTS must be 9 mesh formats, got %s' % ins
-          print('[OK] INPUT_EXTS = 9 formats')
-
-          m = re.search(r'OUTPUT_FORMATS = \[([^\]]*)\]', src)
-          assert m, 'OUTPUT_FORMATS anchor not found'
-          outs = re.findall(r"'([a-z0-9]+)'", m.group(1))
-          assert outs == ['stl', '3mf', 'obj', 'ply', 'gltf', 'off', 'dae'], 'OUTPUT_FORMATS must be 7 formats, got %s' % outs
-          print('[OK] OUTPUT_FORMATS = 7 formats')
-
-          forward = ['iges', '.igs', 'cadquery', 'scipy', 'skimage',
-                     'ezdxf', 'marching_cubes']
-          hits = [t for t in forward if t in src.lower()]
-          assert not hits, 'later-era symbols present: %s' % hits
-          print('[OK] no later-era format or library symbols')
-          sys.stdout.flush()
 
       - name: Source artifact
         uses: actions/upload-artifact@v4
@@ -66,13 +37,9 @@ jobs:
 
       - name: Create release notes
         run: |
-          echo "## Downloads" >> $env:GITHUB_STEP_SUMMARY
+          echo "## Release ${{ github.ref_name }}" >> $env:GITHUB_STEP_SUMMARY
           echo "" >> $env:GITHUB_STEP_SUMMARY
-          echo "Portable editions (bundled runtime, unzip & double-click):" >> $env:GITHUB_STEP_SUMMARY
-          echo "- FirstCoat-${{ github.ref_name }}-win64-native.zip" >> $env:GITHUB_STEP_SUMMARY
-          echo "- FirstCoat-${{ github.ref_name }}-win64-STL-only.zip" >> $env:GITHUB_STEP_SUMMARY
-          echo "- first-coat-${{ github.ref_name }}-source.zip" >> $env:GITHUB_STEP_SUMMARY
-          echo "- SHA256SUMS.txt" >> $env:GITHUB_STEP_SUMMARY
+          echo "Artifacts shipped with this tag (portable editions, source package, SHA256SUMS.txt) are listed on the release page." >> $env:GITHUB_STEP_SUMMARY
           echo "" >> $env:GITHUB_STEP_SUMMARY
-          echo "Portable ZIPs with bundled runtime are built locally via build_variants.py and attached to the release by the maintainer." >> $env:GITHUB_STEP_SUMMARY
+          echo "Portable ZIPs carry a bundled runtime; unzip and double-click run.bat. Verify downloads against SHA256SUMS.txt." >> $env:GITHUB_STEP_SUMMARY
         shell: pwsh
