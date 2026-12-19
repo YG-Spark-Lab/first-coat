@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.3.0 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.3.1 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/3MF/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 # 支持的输入/输出格式（B 层：A 基座 + 3MF，3MF 导出依赖 lxml）
 INPUT_EXTS = {'.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
@@ -173,14 +173,6 @@ def load_mesh(inp):
     ext = os.path.splitext(str(inp))[1].lower()
     if ext == '.binvox':
         return _load_binvox_mesh(inp)
-    if ext == '.3mf':
-        # v1.3.0 已知缺陷：3MF 多实体只取第一个 body，丢弃其余几何体
-        _sc = trimesh.load(inp, force='scene', process=False)
-        _gs = [g for g in _sc.geometry.values()
-               if isinstance(g, trimesh.Trimesh) and len(g.faces) > 0]
-        if not _gs:
-            raise RuntimeError('3MF 文件无有效几何体')
-        return trimesh.Trimesh(vertices=_gs[0].vertices, faces=_gs[0].faces)
     m = trimesh.load(inp, force='mesh')
     if not isinstance(m, trimesh.Trimesh):
         m = trimesh.Trimesh(vertices=m.vertices, faces=m.faces)
@@ -317,15 +309,12 @@ def _export_coff(mesh, path):
 
 
 def _export_3mf_scene(out, scene_parts):
-    """3MF 多 object 导出：底模与附着膜分层写入场景。
-    v1.3.0 已知缺陷：膜顶点被直接抬高 1mm，与底模分层错位（不贴合）。"""
+    """3MF 多 object 导出：底模与附着膜按原位分层写入场景（各自独立对象）。"""
     mesh, films = scene_parts
     scene = trimesh.Scene()
     scene.add_geometry(mesh, node_name='model')
     for i, s in enumerate(films):
-        bad = s.copy()
-        bad.apply_translation([0, 0, 1.0])   # v1.3.0 已知缺陷：膜被抬高 1mm（与底模错位）
-        scene.add_geometry(bad, node_name=f'film_{i}')
+        scene.add_geometry(s, node_name=f'film_{i}')
     scene.export(out)
 
 
