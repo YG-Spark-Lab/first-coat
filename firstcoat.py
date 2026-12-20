@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.3.1 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.4.0 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/3MF/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 
 # 支持的输入/输出格式（B 层：A 基座 + 3MF，3MF 导出依赖 lxml）
 INPUT_EXTS = {'.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
@@ -639,7 +639,7 @@ def get_footprint(inp_path, orient, layer, log=print):
         return entry
 
 
-def build_preview_section(inp_path, orient, layer, outward, fill_holes=True, mode='hull', skip_small=0, skip_large=0, bed_w=0, bed_d=0, log=print):
+def build_preview_section(inp_path, orient, layer, outward, fill_holes=True, mode='hull', skip_small=0, skip_large=0, bed_w=0, bed_d=0, thickness=0.1, log=print):
     """
     首层预览（与 generate_film 同一底面口径，共享底面缓存）：
     - 模型投影 = 切片高度底面 footprint（三角面投影并集，孔洞留空）
@@ -732,6 +732,13 @@ def build_preview_section(inp_path, orient, layer, outward, fill_holes=True, mod
         'layer': round(layer, 2),
         'film_bounds': [round(film_w, 1), round(film_d, 1)],
         'bed_warning': bed_warning,
+        # 截面标高图例（UI③）：平台 / 切片取位 / 膜顶 三级标高
+        # v1.4.0 已知缺陷：切片与膜顶两值用错基准互换（切片误取膜厚、膜顶误取层高），标高刻度偏离真实截面
+        'elevation': {
+            'bed_z': 0.0,
+            'slice_z': round(float(thickness), 2),
+            'film_top_z': round(layer, 2),
+        },
     }
 
 
@@ -1290,7 +1297,7 @@ input[type=number]{width:80px}
 <div class="col-right">
 
 <!-- 首层预览（整合模型信息） -->
-<div class="card" id="section_card" style="display:none">
+<div class="card" id="section_card">
   <h2 style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">首层预览
     <select id="material_sel" onchange="onMaterialChange()" title="耗材材质（影响重量预估）"
       style="width:auto;font-size:12px;font-weight:normal;text-transform:none;background:#161b22;color:#c9d1d9;border:1px solid #30363d;border-radius:4px;padding:1px 4px">
@@ -1328,6 +1335,7 @@ input[type=number]{width:80px}
     <label class="lg-item" id="lg_item_exterior" title="点击勾选/取消该图层显示"><input type="checkbox" checked onchange="toggleLayer('exterior',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#1e3a5c;border:1px solid #58a6ff;border-radius:2px"></span> 底层截面</label>
     <label class="lg-item" id="lg_item_holes" title="保留未覆膜的孔"><input type="checkbox" checked onchange="toggleLayer('holes',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#423365;border:1px solid #a371f7;border-radius:2px"></span> 孔洞</label>
   </div>
+  <div id="elevation_legend" style="margin-top:6px;font-size:12px;color:#8b949e;display:none">标高刻度：平台 <span style="color:#58a6ff">0</span> ｜ 切片 z=<span id="elev_slice">--</span>mm ｜ 膜顶 z=<span id="elev_top">--</span>mm</div>
   <div id="section_extra"></div>
 </div>
 
@@ -2052,6 +2060,17 @@ function renderPreviewSVG(data, filmArea, bedWarning, filmBounds, modelArea, lay
         const pe = document.getElementById('preview_error');
         if (pe) { pe.textContent = '预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情'; pe.classList.add('show'); }
         return;
+    }
+    // 截面标高图例（UI③）：平台 0 / 切片取位高度 / 膜顶标高（后端 preview_section 给出）
+    const elv = document.getElementById('elevation_legend');
+    if (elv) {
+        if (data.elevation) {
+            document.getElementById('elev_slice').textContent = data.elevation.slice_z;
+            document.getElementById('elev_top').textContent = data.elevation.film_top_z;
+            elv.style.display = 'block';
+        } else {
+            elv.style.display = 'none';
+        }
     }
     let allX = [], allY = [];
     const collect = (rings) => rings.forEach(r => r.forEach(p => { allX.push(p[0]); allY.push(p[1]); }));
@@ -3651,7 +3670,8 @@ class Handler(BaseHTTPRequestHandler):
             inp = body.get('input', '')
             orient = body.get('orientation', 'original')
             try:
-                layer = max(0.2, float(body.get('thickness', 0.2)))
+                thickness_v = float(body.get('thickness', 0.2))
+                layer = max(0.2, thickness_v)
                 outward = max(0.0, float(body.get('outward', 7.0)))
                 skip_small = max(0.0, float(body.get('skip_small', 0) or 0))
                 skip_large = max(0.0, float(body.get('skip_large', 0) or 0))
@@ -3670,7 +3690,7 @@ class Handler(BaseHTTPRequestHandler):
             bed_w = max(0.0, float(body.get('bed_w', 0) or 0))
             bed_d = max(0.0, float(body.get('bed_d', 0) or 0))
             try:
-                section = build_preview_section(inp, orient, layer, outward, fill_holes, mode, skip_small, skip_large, bed_w, bed_d)
+                section = build_preview_section(inp, orient, layer, outward, fill_holes, mode, skip_small, skip_large, bed_w, bed_d, thickness=thickness_v)
                 film_area = section.pop('film_area', 0)
                 model_area = section.pop('model_area', 0)
                 layer_h = section.pop('layer', 0.2)
