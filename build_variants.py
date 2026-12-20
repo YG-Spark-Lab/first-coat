@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""FirstCoat v1.4.0 release builder.
+"""FirstCoat v1.4.1 release builder.
 
 Builds the 2 portable editions + source zip + SHA256SUMS:
   FirstCoat-v{V}-win64-native.zip
@@ -27,7 +27,7 @@ import re
 
 ROOT = pathlib.Path(__file__).resolve().parent
 DIST = ROOT / 'dist'
-VERSION = '1.4.0'
+VERSION = '1.4.1'
 
 
 def check_stl_only(src_path):

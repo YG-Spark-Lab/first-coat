@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.4.0 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.4.1 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/3MF/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 
 # 支持的输入/输出格式（B 层：A 基座 + 3MF，3MF 导出依赖 lxml）
 INPUT_EXTS = {'.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
@@ -733,11 +733,10 @@ def build_preview_section(inp_path, orient, layer, outward, fill_holes=True, mod
         'film_bounds': [round(film_w, 1), round(film_d, 1)],
         'bed_warning': bed_warning,
         # 截面标高图例（UI③）：平台 / 切片取位 / 膜顶 三级标高
-        # v1.4.0 已知缺陷：切片与膜顶两值用错基准互换（切片误取膜厚、膜顶误取层高），标高刻度偏离真实截面
         'elevation': {
             'bed_z': 0.0,
-            'slice_z': round(float(thickness), 2),
-            'film_top_z': round(layer, 2),
+            'slice_z': round(layer, 2),
+            'film_top_z': round(float(thickness), 2),
         },
     }
 
