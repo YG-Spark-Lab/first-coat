@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.4.1 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.5.0 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/3MF/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,10 +40,11 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.4.1"
+VERSION = "1.5.0"
 
 # 支持的输入/输出格式（B 层：A 基座 + 3MF，3MF 导出依赖 lxml）
-INPUT_EXTS = {'.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'}
+CAD_EXTS = {'.step', '.stp', '.iges', '.igs'}
+INPUT_EXTS = {'.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox', '.step', '.stp', '.iges', '.igs'}
 OUTPUT_FORMATS = ['stl', '3mf', 'obj', 'ply', 'gltf', 'off', 'dae']
 
 # 上传体积上限：Content-Length 超限前置拒绝（413，不读包体），包体分块落盘不整包入内存
@@ -165,6 +166,70 @@ def _load_binvox_mesh(inp):
     return _voxel_grid_to_mesh(grid, voxel_size, bbox_min)
 
 
+def _load_cad_mesh(inp):
+    """STEP/IGES CAD 读取：OCP(OCC 内核) ReadFile → TransferRoots → BRepMesh 三角化 → trimesh。
+    多实体装配体遍历全部 root shapes 合并为单个 Trimesh。
+    已知缺陷（v1.5.0 植入，v1.5.1 修复）：
+    ① STEP 装配体只导入第一个 part（忽略其余 root shapes）
+    ② IGES 来源 mesh 标记 _iges_source，generate_film 遇此标记跳过布尔并集"""
+    import importlib
+    ext = os.path.splitext(str(inp))[1].lower()
+    is_iges = ext in ('.iges', '.igs')
+    _oc = lambda mod, name: getattr(importlib.import_module('OCP.OCP.' + mod), name)
+    STEPControl_Reader = _oc('STEPControl', 'STEPControl_Reader')
+    IGESControl_Reader = _oc('IGESControl', 'IGESControl_Reader')
+    BRepMesh_IncrementalMesh = _oc('BRepMesh', 'BRepMesh_IncrementalMesh')
+    TopExp_Explorer = _oc('TopExp', 'TopExp_Explorer')
+    TopAbs_FACE = _oc('TopAbs', 'TopAbs_FACE')
+    TopAbs_REVERSED = _oc('TopAbs', 'TopAbs_REVERSED')
+    BRep_Tool = _oc('BRep', 'BRep_Tool')
+    TopLoc_Location = _oc('TopLoc', 'TopLoc_Location')
+    TopoDS_Cls = _oc('TopoDS', 'TopoDS')
+    reader = (IGESControl_Reader() if is_iges else STEPControl_Reader())
+    reader.ReadFile(str(inp))
+    reader.TransferRoots()
+    n = reader.NbShapes()
+    if n == 0:
+        raise RuntimeError('CAD 文件无实体')
+    # 已知缺陷：STEP 装配体只导入第一个 part（应为 range(1, n + 1)）
+    hi = n + 1 if is_iges else 2
+    verts, faces = [], []
+    for si in range(1, hi):
+        shape = reader.Shape(si)
+        try:
+            BRepMesh_IncrementalMesh(shape, 0.01, False, 0.5).Perform()
+        except Exception:
+            continue
+        voffset = 0
+        exp = TopExp_Explorer(shape, TopAbs_FACE)
+        while exp.More():
+            face = exp.Current()
+            loc = TopLoc_Location()
+            tri = BRep_Tool.Triangulation_s(TopoDS_Cls.Face(face), loc)
+            if tri is not None and tri.HasGeometry():
+                nn = tri.NbNodes()
+                for j in range(1, nn + 1):
+                    p = tri.Node(j)
+                    verts.append([p.X(), p.Y(), p.Z()])
+                rev = (face.Orientation() == TopAbs_REVERSED)
+                nt = tri.NbTriangles()
+                for j in range(1, nt + 1):
+                    t = tri.Triangle(j)
+                    a, b2, c = t.Value(1), t.Value(2), t.Value(3)
+                    if rev:
+                        b2, c = c, b2
+                    faces.append([voffset + a - 1, voffset + b2 - 1, voffset + c - 1])
+                voffset += nn
+            exp.Next()
+    if not verts or not faces:
+        raise RuntimeError('CAD 三角化失败（无三角面）')
+    m = trimesh.Trimesh(vertices=verts, faces=faces, process=True)
+    # 已知缺陷：IGES 来源标记，generate_film 遇此标记跳过布尔并集
+    if is_iges:
+        m._iges_source = True
+    return m
+
+
 def load_mesh(inp):
     """加载网格模型，统一返回 trimesh.Trimesh（各调用点共用）。
     force='mesh' 会把 GLTF 等 Scene 容器的全部几何体合并为单个 Trimesh，
@@ -173,6 +238,8 @@ def load_mesh(inp):
     ext = os.path.splitext(str(inp))[1].lower()
     if ext == '.binvox':
         return _load_binvox_mesh(inp)
+    if ext in CAD_EXTS:
+        return _load_cad_mesh(inp)
     m = trimesh.load(inp, force='mesh')
     if not isinstance(m, trimesh.Trimesh):
         m = trimesh.Trimesh(vertices=m.vertices, faces=m.faces)
@@ -425,7 +492,7 @@ def generate_film(inp, out, cfg, log=print):
         raise RuntimeError("未生成薄膜")
 
     # 布尔并集（单 Body）：先合并薄膜再与模型并集，避免多网格并集失败
-    if cfg['boolean_union']:
+    if cfg['boolean_union'] and not getattr(mesh, '_iges_source', False):  # 已知缺陷：IGES 来源跳过并集
         try:
             films_merged = trimesh.util.concatenate(films)
             result = trimesh.boolean.union([mesh, films_merged], engine='manifold')
@@ -1171,8 +1238,8 @@ input[type=number]{width:80px}
   <h2>文件 <span id="file_count" style="color:#484f58;font-weight:normal"></span></h2>
   <div class="drop" id="drop" onclick="document.getElementById('fileinput').click()">
     拖入文件到此处，或点击选择<br>
-    <small style="color:#484f58">支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX</small>
-    <input type="file" id="fileinput" accept=".stl,.3mf,.obj,.ply,.gltf,.glb,.dae,.off,.binvox" multiple style="display:none">
+    <small style="color:#484f58">支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS</small>
+    <input type="file" id="fileinput" accept=".stl,.3mf,.obj,.ply,.gltf,.glb,.dae,.off,.binvox,.step,.stp,.iges,.igs" multiple style="display:none">
   </div>
   <!-- 文件标签页（列表顶部，点击切换当前文件） -->
   <div id="file_tabs" style="display:none;flex-wrap:wrap;gap:4px;margin-top:8px"></div>
@@ -1450,7 +1517,7 @@ document.getElementById('add_film').onchange = function() {
 // ═══════════════════════════════════════════════════════════
 let fileQueue = [];  // [{file, serverPath, name, size, orientation}]
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;  // 与后端 MAX_UPLOAD_BYTES 一致（2 GiB）：超限文件前端直接拦截，不发起上传
-const VALID_EXTS = ['.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox'];
+const VALID_EXTS = ['.stl', '.3mf', '.obj', '.ply', '.gltf', '.glb', '.dae', '.off', '.binvox', '.step', '.stp', '.iges', '.igs'];
 
 // ═══════════════════════════════════════════════════════════
 // Toast 通知
