@@ -132,7 +132,7 @@
   </section>
 
   <section>
-    <h2 data-en="Formats (v1.5.0)" data-zh="格式支持（v1.5.0）">Formats (v1.5.0)</h2>
+    <h2 data-en="Formats (v1.5.1)" data-zh="格式支持（v1.5.1）">Formats (v1.5.1)</h2>
     <table>
       <tr><th data-en="Input (13 formats)" data-zh="输入（13 种格式）">Input (13 formats)</th><th data-en="Output (7 formats)" data-zh="输出（7 种格式）">Output (7 formats)</th></tr>
       <tr><td>STL · 3MF · OBJ · PLY · GLTF · GLB · DAE · OFF · BINVOX · STEP · STP · IGES · IGS</td><td>STL · 3MF · OBJ · PLY · GLTF · OFF · DAE</td></tr>
@@ -151,9 +151,9 @@
 
   <section>
     <div class="note">
-      <strong data-en="Known issues in v1.5.0 (ABC edition):" data-zh="v1.5.0 已知问题（ABC 版）：">Known issues in v1.5.0 (ABC edition):</strong><br>
-      <span data-en="Two CAD-input defects are known in this release. (1) A STEP assembly imports only its first part — the remaining root solids are ignored. (2) A model loaded from IGES skips the boolean union, so the film and the model can remain as two separate shells. Mesh inputs (STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX) are unaffected: the STL path is byte-identical to v1.4.1." data-zh="本版存在两个 CAD 输入缺陷。(1) STEP 装配体只导入第一个 part，其余 root 实体被忽略。(2) 由 IGES 载入的模型会跳过布尔并集，膜与模型可能仍是两个独立壳体。网格输入（STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX）不受影响：STL 主路径与 v1.4.1 逐字节一致。">Two CAD-input defects are known in this release. (1) A STEP assembly imports only its first part — the remaining root solids are ignored. (2) A model loaded from IGES skips the boolean union, so the film and the model can remain as two separate shells. Mesh inputs (STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX) are unaffected: the STL path is byte-identical to v1.4.1.</span>
-      <a href="https://github.com/YG-Spark-Lab/first-coat/releases/tag/v1.5.0" data-en="Release notes →" data-zh="Release Notes →">Release notes →</a>
+      <strong data-en="Known issues in v1.5.1 (ABC edition):" data-zh="v1.5.1 已知问题（ABC 版）：">Known issues in v1.5.1 (ABC edition):</strong><br>
+      <span data-en="None. Both v1.5.0 CAD-input defects — a STEP assembly importing only its first part, and IGES input skipping the boolean union — are fixed in v1.5.1: assemblies now import every root shape, and IGES input runs the union normally so the film and model merge into a single body. Bug-fix only: no new features, no UI changes, format matrix unchanged (ABC 13 in / 7 out). Mesh inputs are unaffected: the STL path is byte-identical to v1.4.1." data-zh="无。v1.5.0 的两个 CAD 输入缺陷——STEP 装配体只导入第一个 part、IGES 输入后跳过布尔并集——已在 v1.5.1 修复：装配体现遍历全部 root 实体，IGES 输入也正常执行布尔并集，膜体与模型融合为单一实体。纯缺陷修复：无新功能、无 UI 变化，格式矩阵不变（ABC 13 进 7 出）。网格输入不受影响：STL 主路径与 v1.4.1 逐字节一致。">None. Both v1.5.0 CAD-input defects — a STEP assembly importing only its first part, and IGES input skipping the boolean union — are fixed in v1.5.1: assemblies now import every root shape, and IGES input runs the union normally so the film and model merge into a single body. Bug-fix only: no new features, no UI changes, format matrix unchanged (ABC 13 in / 7 out). Mesh inputs are unaffected: the STL path is byte-identical to v1.4.1.</span>
+      <a href="https://github.com/YG-Spark-Lab/first-coat/releases/tag/v1.5.1" data-en="Release notes →" data-zh="Release Notes →">Release notes →</a>
     </div>
   </section>
 

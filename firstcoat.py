@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.5.0 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.5.1 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/3MF/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 
 # 支持的输入/输出格式（B 层：A 基座 + 3MF，3MF 导出依赖 lxml）
 CAD_EXTS = {'.step', '.stp', '.iges', '.igs'}
@@ -168,10 +168,7 @@ def _load_binvox_mesh(inp):
 
 def _load_cad_mesh(inp):
     """STEP/IGES CAD 读取：OCP(OCC 内核) ReadFile → TransferRoots → BRepMesh 三角化 → trimesh。
-    多实体装配体遍历全部 root shapes 合并为单个 Trimesh。
-    已知缺陷（v1.5.0 植入，v1.5.1 修复）：
-    ① STEP 装配体只导入第一个 part（忽略其余 root shapes）
-    ② IGES 来源 mesh 标记 _iges_source，generate_film 遇此标记跳过布尔并集"""
+    多实体装配体遍历全部 root shapes 合并为单个 Trimesh。"""
     import importlib
     ext = os.path.splitext(str(inp))[1].lower()
     is_iges = ext in ('.iges', '.igs')
@@ -191,8 +188,7 @@ def _load_cad_mesh(inp):
     n = reader.NbShapes()
     if n == 0:
         raise RuntimeError('CAD 文件无实体')
-    # 已知缺陷：STEP 装配体只导入第一个 part（应为 range(1, n + 1)）
-    hi = n + 1 if is_iges else 2
+    hi = n + 1
     verts, faces = [], []
     for si in range(1, hi):
         shape = reader.Shape(si)
@@ -223,11 +219,7 @@ def _load_cad_mesh(inp):
             exp.Next()
     if not verts or not faces:
         raise RuntimeError('CAD 三角化失败（无三角面）')
-    m = trimesh.Trimesh(vertices=verts, faces=faces, process=True)
-    # 已知缺陷：IGES 来源标记，generate_film 遇此标记跳过布尔并集
-    if is_iges:
-        m._iges_source = True
-    return m
+    return trimesh.Trimesh(vertices=verts, faces=faces, process=True)
 
 
 def load_mesh(inp):
@@ -492,7 +484,7 @@ def generate_film(inp, out, cfg, log=print):
         raise RuntimeError("未生成薄膜")
 
     # 布尔并集（单 Body）：先合并薄膜再与模型并集，避免多网格并集失败
-    if cfg['boolean_union'] and not getattr(mesh, '_iges_source', False):  # 已知缺陷：IGES 来源跳过并集
+    if cfg['boolean_union']:
         try:
             films_merged = trimesh.util.concatenate(films)
             result = trimesh.boolean.union([mesh, films_merged], engine='manifold')
