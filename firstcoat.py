@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FirstCoat — 首层附着膜生成器 v1.8.0 (Web UI)
+FirstCoat — 首层附着膜生成器 v1.9.0 (Web UI)
 启动本地服务器，浏览器打开操作界面。
 
 核心功能：在 STL/3MF/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX 等模型的底面生成一层薄附着膜，替代筏层(raft)。
@@ -40,7 +40,7 @@ try:
     PORT = int(os.environ.get('FF_PORT', 18790))
 except ValueError:
     PORT = 18790
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 
 # 支持的输入/输出格式（B 层：A 基座 + 3MF，3MF 导出依赖 lxml）
 CAD_EXTS = {'.step', '.stp', '.iges', '.igs'}
@@ -1195,27 +1195,38 @@ input[type=number]{width:80px}
 <body>
 <div class="container">
 <div style="position:relative">
-<img src="data:image/png;base64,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" alt="" style="height:30px;width:30px;border-radius:7px;vertical-align:middle;margin-right:9px"><h1>FirstCoat <span>v''' + VERSION + r''' — 首层附着膜生成器</span>
+<img src="data:image/png;base64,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" alt="" style="height:30px;width:30px;border-radius:7px;vertical-align:middle;margin-right:9px"><h1>FirstCoat <span data-i18n="v1.9.0 — 首层附着膜生成器">v''' + VERSION + r''' — 首层附着膜生成器</span>
 </h1>
 <div style="display:flex;gap:8px;margin-top:8px;justify-content:flex-end">
-  <button class="btn secondary" onclick="toggleTopPanel('mem')" style="padding:3px 12px;font-size:12px">⚙ 记忆&amp;配置</button>
-  <button class="btn secondary" onclick="toggleTopPanel('log')" style="padding:3px 12px;font-size:12px">📋 日志</button>
+  <select id="lang_sel" onchange="i18nSet(this.value)" title="界面语言 / UI language"
+    style="width:auto;flex:0 0 auto;padding:2px 8px;font-size:12px;background:#0d1117;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;cursor:pointer;margin-top:8px">
+    <option value="zh">简体中文</option>
+    <option value="zh-TW">繁體中文</option>
+    <option value="en">English</option>
+    <option value="es">Español</option>
+    <option value="fr">Français</option>
+    <option value="de">Deutsch</option>
+    <option value="ja">日本語</option>
+    <option value="ko">한국어</option>
+  </select>
+  <button class="btn secondary" onclick="toggleTopPanel('mem')" style="padding:3px 12px;font-size:12px"><span data-i18n="⚙ 记忆&amp;配置">⚙ 记忆&amp;配置</span></button>
+  <button class="btn secondary" onclick="toggleTopPanel('log')" style="padding:3px 12px;font-size:12px"><span data-i18n="📋 日志">📋 日志</span></button>
 </div>
 <div class="top-panel" id="top_mem_panel" style="display:none">
   <div class="row">
-    <label class="check"><input type="checkbox" id="memory" checked>记忆模式（自动保存设置）</label>
-    <label class="check"><input type="checkbox" id="auto_open" checked>完成后打开目录</label>
+    <label class="check"><input type="checkbox" id="memory" checked><span data-i18n="记忆模式（自动保存设置）">记忆模式（自动保存设置）</span></label>
+    <label class="check"><input type="checkbox" id="auto_open" checked><span data-i18n="完成后打开目录">完成后打开目录</span></label>
   </div>
   <div class="row">
-    <button class="btn secondary" onclick="exportCfg()">导出配置...</button>
-    <button class="btn secondary" onclick="document.getElementById('importfile').click()">导入配置...</button>
+    <button class="btn secondary" onclick="exportCfg()"><span data-i18n="导出配置...">导出配置...</span></button>
+    <button class="btn secondary" onclick="document.getElementById('importfile').click()"><span data-i18n="导入配置...">导入配置...</span></button>
     <input type="file" id="importfile" accept=".json" style="display:none">
   </div>
 </div>
 <div class="top-panel" id="top_log_panel" style="display:none">
   <div style="display:flex;gap:6px;margin-bottom:6px;justify-content:flex-end">
-    <button class="btn secondary" style="padding:2px 10px;font-size:11px" onclick="exportLog()">导出</button>
-    <button class="btn secondary" style="padding:2px 10px;font-size:11px" onclick="allLogs=[];renderLogPanel()">清空</button>
+    <button class="btn secondary" style="padding:2px 10px;font-size:11px" onclick="exportLog()"><span data-i18n="导出">导出</span></button>
+    <button class="btn secondary" style="padding:2px 10px;font-size:11px" onclick="allLogs=[];renderLogPanel()"><span data-i18n="清空">清空</span></button>
   </div>
   <div class="log" id="log"></div>
 </div>
@@ -1227,79 +1238,79 @@ input[type=number]{width:80px}
 
 <!-- 文件区 -->
 <div class="card">
-  <h2>文件 <span id="file_count" style="color:#484f58;font-weight:normal"></span></h2>
+  <h2><span data-i18n="文件">文件</span> <span id="file_count" style="color:#484f58;font-weight:normal"></span></h2>
   <div class="drop" id="drop" onclick="document.getElementById('fileinput').click()">
-    拖入文件到此处，或点击选择<br>
-    <small style="color:#484f58">支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS</small>
+    <span data-i18n="拖入文件到此处，或点击选择">拖入文件到此处，或点击选择</span><br>
+    <small style="color:#484f58"><span data-i18n="支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS"><span data-i18n="支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX"><span data-i18n="支持格式：STL">支持格式：STL</span> / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX</span> / STEP / STP / IGES / IGS</span></small>
     <input type="file" id="fileinput" accept=".stl,.3mf,.obj,.ply,.gltf,.glb,.dae,.off,.binvox,.step,.stp,.iges,.igs" multiple style="display:none">
   </div>
   <!-- 文件标签页（列表顶部，点击切换当前文件） -->
   <div id="file_tabs" style="display:none;flex-wrap:wrap;gap:4px;margin-top:8px"></div>
   <!-- 文件搜索（列表顶部） -->
   <div class="row" id="file_search_bar" style="display:none;gap:6px;margin-top:8px">
-    <label class="check" style="flex:0 0 auto;white-space:nowrap"><input type="checkbox" id="check_all" checked onchange="toggleCheckAll()">全选</label>
-    <input type="text" id="file_search" placeholder="搜索文件名，回车跳转…" style="flex:1" onkeydown="if(event.key==='Enter')jumpToFile(1)">
-    <button class="btn secondary" style="padding:3px 10px;font-size:12px" onclick="jumpToFile(1)">下一个 ▾</button>
-    <button class="btn secondary" style="padding:3px 10px;font-size:12px" onclick="jumpToFile(-1)">上一个 ▴</button>
+    <label class="check" style="flex:0 0 auto;white-space:nowrap"><input type="checkbox" id="check_all" checked onchange="toggleCheckAll()"><span data-i18n="全选">全选</span></label>
+    <input type="text" id="file_search" placeholder="搜索文件名，回车跳转…" data-i18n-ph="搜索文件名，回车跳转…" style="flex:1" onkeydown="if(event.key==='Enter')jumpToFile(1)">
+    <button class="btn secondary" style="padding:3px 10px;font-size:12px" onclick="jumpToFile(1)"><span data-i18n="下一个 ▾">下一个 ▾</span></button>
+    <button class="btn secondary" style="padding:3px 10px;font-size:12px" onclick="jumpToFile(-1)"><span data-i18n="上一个 ▴">上一个 ▴</span></button>
   </div>
   <!-- 文件列表（滑动窗口，可滚动） -->
   <div class="file-list" id="filelist"></div>
   <!-- 拖动调整列表高度 -->
-  <div class="file-list-resize" id="filelist_resize" title="拖动调整最多同时显示的文件数" style="display:none"></div>
+  <div class="file-list-resize" id="filelist_resize" title="拖动调整最多同时显示的文件数" data-i18n-tt="拖动调整最多同时显示的文件数" style="display:none"></div>
   <!-- 折叠按钮（列表下方居中） -->
   <div id="collapse_bar2" style="display:none;text-align:center;margin-top:6px">
-    <button class="btn secondary" id="collapse_btn1" style="padding:3px 14px;font-size:12px" onclick="toggleFileList()">收起 ▲</button>
+    <button class="btn secondary" id="collapse_btn1" style="padding:3px 14px;font-size:12px" onclick="toggleFileList()"><span data-i18n="收起 ▲">收起 ▲</span></button>
   </div>
 </div>
 
 <!-- 批处理参数 -->
 <div class="card">
-  <h2>批处理参数</h2>
+  <h2><span data-i18n="批处理参数">批处理参数</span></h2>
   <div class="row">
-    <label>朝向</label>
+    <label><span data-i18n="朝向">朝向</span></label>
     <select id="batch_orient" style="width:auto;background:#0d1117;border:1px solid #30363d;color:#c9d1d9;padding:2px 6px;border-radius:4px;font-size:12px">
-      <option value="">不设置（保持各文件当前朝向）</option>
-      <option value="original">原始朝向</option>
-      <option value="flip_180">翻转180°</option>
-      <option value="rot_x_90">绕X 90°</option>
-      <option value="rot_x_-90">绕X -90°</option>
-      <option value="rot_y_90">绕Y 90°</option>
-      <option value="rot_y_-90">绕Y -90°</option>
+      <option value=""><span data-i18n="不设置（保持各文件当前朝向）">不设置（保持各文件当前朝向）</span></option>
+      <option value="original"><span data-i18n="原始朝向">原始朝向</span></option>
+      <option value="flip_180"><span data-i18n="翻转180°">翻转180°</span></option>
+      <option value="rot_x_90"><span data-i18n="绕X 90°">绕X 90°</span></option>
+      <option value="rot_x_-90"><span data-i18n="绕X -90°">绕X -90°</span></option>
+      <option value="rot_y_90"><span data-i18n="绕Y 90°">绕Y 90°</span></option>
+      <option value="rot_y_-90"><span data-i18n="绕Y -90°">绕Y -90°</span></option>
     </select>
   </div>
   <div class="row">
-    <label class="check"><input type="checkbox" id="add_film" checked>生成附着膜</label>
-    <small style="color:#484f58" id="film_hint">取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜</small>
+    <label class="check"><input type="checkbox" id="add_film" checked><span data-i18n="生成附着膜">生成附着膜</span></label>
+    <small style="color:#484f58" id="film_hint"><span data-i18n="取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜">取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜</span></small>
   </div>
   <div id="film_params">
   <div class="sub-params">
-    <div class="sub-label">薄膜参数</div>
+    <div class="sub-label"><span data-i18n="薄膜参数">薄膜参数</span></div>
     <div class="row">
       <span class="pgroup">
-        <label>厚度(mm)</label><input type="number" id="thickness" style="width:64px;flex:none" step="0.05" min="0.05" max="5" onchange="requestPreview()" value="0.1" title="薄膜厚度">
+        <label><span data-i18n="厚度(mm)">厚度(mm)</span></label><input type="number" id="thickness" style="width:64px;flex:none" step="0.05" min="0.05" max="5" onchange="requestPreview()" value="0.1" title="薄膜厚度" data-i18n-tt="薄膜厚度">
       </span>
       <span class="pgroup">
-        <label>外扩(mm)</label><input type="number" id="outward" style="width:64px;flex:none" step="1" min="0" max="50" onchange="requestPreview()">
+        <label><span data-i18n="外扩(mm)">外扩(mm)</span></label><input type="number" id="outward" style="width:64px;flex:none" step="1" min="0" max="50" onchange="requestPreview()">
       </span>
     </div>
     <div class="row radio">
-      <label>轮廓模式</label>
-      <label><input type="radio" name="mode" value="hull" checked onchange="requestPreview()">凸包全覆盖</label>
-      <label><input type="radio" name="mode" value="edge" onchange="requestPreview()">沿边缘等距外扩</label>
+      <label><span data-i18n="轮廓模式">轮廓模式</span></label>
+      <label><input type="radio" name="mode" value="hull" checked onchange="requestPreview()"><span data-i18n="凸包全覆盖">凸包全覆盖</span></label>
+      <label><input type="radio" name="mode" value="edge" onchange="requestPreview()"><span data-i18n="沿边缘等距外扩">沿边缘等距外扩</span></label>
     </div>
     <div class="row">
-      <label class="check"><input type="checkbox" id="fill_holes" checked onchange="toggleFillHoles()">填充孔洞</label>
-      <label class="check"><input type="checkbox" id="boolean_union" checked>布尔并集(单Body)</label>
+      <label class="check"><input type="checkbox" id="fill_holes" checked onchange="toggleFillHoles()"><span data-i18n="填充孔洞">填充孔洞</span></label>
+      <label class="check"><input type="checkbox" id="boolean_union" checked><span data-i18n="布尔并集(单Body)">布尔并集(单Body)</span></label>
     </div>
     <div class="sub-params" id="skip_params">
       <div class="row">
         <span class="pgroup">
-          <label class="check"><input type="checkbox" id="skip_small_en" onchange="requestPreview()">跳过小孔 &lt;</label>
+          <label class="check"><input type="checkbox" id="skip_small_en" onchange="requestPreview()"><span data-i18n="跳过小孔 &lt;">跳过小孔 &lt;</span></label>
           <input type="number" id="skip_small" value="2" step="0.5" min="0" style="width:60px" onchange="requestPreview()">
           <span style="color:#484f58;font-size:11px">mm²</span>
         </span>
         <span class="pgroup">
-          <label class="check"><input type="checkbox" id="skip_large_en" onchange="requestPreview()">跳过大孔 &gt;</label>
+          <label class="check"><input type="checkbox" id="skip_large_en" onchange="requestPreview()"><span data-i18n="跳过大孔 &gt;">跳过大孔 &gt;</span></label>
           <input type="number" id="skip_large" value="0" step="10" min="0" style="width:60px" onchange="requestPreview()">
           <span style="color:#484f58;font-size:11px">mm²</span>
         </span>
@@ -1308,28 +1319,28 @@ input[type=number]{width:80px}
   </div>
   </div><!-- /film_params -->
   <div class="row">
-    <label>输出目录</label>
-    <div class="col"><input type="text" id="outdir" placeholder="输入输出目录，如 D:\输出"></div>
-    <button class="btn secondary" onclick="pickOutputDir()">浏览...</button>
+    <label><span data-i18n="输出目录">输出目录</span></label>
+    <div class="col"><input type="text" id="outdir" placeholder="输入输出目录，如 D:\输出" data-i18n-ph="输入输出目录，如 D:\输出"></div>
+    <button class="btn secondary" onclick="pickOutputDir()"><span data-i18n="浏览...">浏览...</span></button>
   </div>
   <div class="row">
-    <label>文件名格式</label>
-    <div class="col"><input type="text" id="outname_fmt" placeholder="留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接" spellcheck="false" oninput="nmPreview()"></div>
-    <button class="btn secondary" id="nm_toggle_btn" onclick="toggleNameBuilder()">🧩 拼名称</button>
+    <label><span data-i18n="文件名格式">文件名格式</span></label>
+    <div class="col"><input type="text" id="outname_fmt" placeholder="留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接" data-i18n-ph="留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接" spellcheck="false" oninput="nmPreview()"></div>
+    <button class="btn secondary" id="nm_toggle_btn" onclick="toggleNameBuilder()"><span data-i18n="🧩 拼名称">🧩 拼名称</span></button>
   </div>
   <div id="name_builder" style="display:none;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 12px;margin:-2px 0 10px">
-    <div style="font-size:12px;color:#8b949e;margin-bottom:6px">点下面的词块往右拼，拼成你想要的文件名格式：</div>
-    <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">名称</span><span class="nm-chips" id="nm_g1"></span></div>
-    <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">参数</span><span class="nm-chips" id="nm_g2"></span></div>
-    <div style="margin-bottom:8px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">符号</span><span class="nm-chips" id="nm_g3"></span></div>
+    <div style="font-size:12px;color:#8b949e;margin-bottom:6px"><span data-i18n="点下面的词块往右拼，拼成你想要的文件名格式：">点下面的词块往右拼，拼成你想要的文件名格式：</span></div>
+    <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px"><span data-i18n="名称">名称</span></span><span class="nm-chips" id="nm_g1"></span></div>
+    <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px"><span data-i18n="参数">参数</span></span><span class="nm-chips" id="nm_g2"></span></div>
+    <div style="margin-bottom:8px"><span style="font-size:12px;color:#58a6ff;margin-right:6px"><span data-i18n="符号">符号</span></span><span class="nm-chips" id="nm_g3"></span></div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="nmUndo()">撤销</button>
-      <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="nmClear()">清空</button>
+      <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="nmUndo()"><span data-i18n="撤销">撤销</span></button>
+      <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="nmClear()"><span data-i18n="清空">清空</span></button>
       <span id="nm_preview" style="font-size:12px;color:#3fb68b;font-family:Consolas,monospace"></span>
     </div>
   </div>
   <div class="row">
-    <label>格式</label>
+    <label><span data-i18n="格式">格式</span></label>
     <select id="outfmt" style="width:auto">
       <option value="stl" selected>STL</option>
       <option value="3mf">3MF</option>
@@ -1339,13 +1350,13 @@ input[type=number]{width:80px}
       <option value="off">OFF</option>
       <option value="dae">DAE</option>
     </select>
-    <label style="margin-left:12px">平台(mm)</label>
-    <input type="number" id="bed_w" placeholder="宽" min="0" step="10" style="width:64px" title="打印平台宽度，留空不检查">
-    <input type="number" id="bed_d" placeholder="深" min="0" step="10" style="width:64px" title="打印平台深度，留空不检查">
-    <span style="font-size:11px;color:#484f58">留空不检查</span>
+    <label style="margin-left:12px"><span data-i18n="平台(mm)">平台(mm)</span></label>
+    <input type="number" id="bed_w" placeholder="宽" data-i18n-ph="宽" min="0" step="10" style="width:64px" title="打印平台宽度，留空不检查" data-i18n-tt="打印平台宽度，留空不检查">
+    <input type="number" id="bed_d" placeholder="深" data-i18n-ph="深" min="0" step="10" style="width:64px" title="打印平台深度，留空不检查" data-i18n-tt="打印平台深度，留空不检查">
+    <span style="font-size:11px;color:#484f58"><span data-i18n="留空不检查">留空不检查</span></span>
   </div>
   <div class="row" style="margin-top:4px;justify-content:flex-end">
-    <button class="btn" onclick="applyBatchParams()" style="padding:5px 16px;font-size:13px">应用到勾选文件</button>
+    <button class="btn" onclick="applyBatchParams()" style="padding:5px 16px;font-size:13px"><span data-i18n="应用到勾选文件">应用到勾选文件</span></button>
   </div>
 </div>
 
@@ -1356,17 +1367,17 @@ input[type=number]{width:80px}
 
 <!-- 首层预览（整合模型信息） -->
 <div class="card" id="section_card">
-  <h2 style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">首层预览
-    <select id="material_sel" onchange="onMaterialChange()" title="耗材材质（影响重量预估）"
+  <h2 style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span data-i18n="首层预览">首层预览</span>
+    <select id="material_sel" onchange="onMaterialChange()" title="耗材材质（影响重量预估）" data-i18n-tt="耗材材质（影响重量预估）"
       style="width:auto;font-size:12px;font-weight:normal;text-transform:none;background:#161b22;color:#c9d1d9;border:1px solid #30363d;border-radius:4px;padding:1px 4px">
       <option value="PLA">PLA · 1.24 g/cm³</option>
       <option value="ABS">ABS · 1.04 g/cm³</option>
       <option value="PETG">PETG · 1.27 g/cm³</option>
       <option value="TPU">TPU · 1.21 g/cm³</option>
-      <option value="PA">尼龙 PA · 1.14 g/cm³</option>
+      <option value="PA"><span data-i18n="尼龙 PA · 1.14 g/cm³">尼龙 PA · 1.14 g/cm³</span></option>
       <option value="PC">PC · 1.20 g/cm³</option>
       <option value="PP">PP · 0.90 g/cm³</option>
-      <option value="CUSTOM">自定义耗材…</option>
+      <option value="CUSTOM"><span data-i18n="自定义耗材…">自定义耗材…</span></option>
     </select>
     <span id="custom_density_wrap" style="display:none;align-items:center;gap:4px;margin-left:2px;text-transform:none">
       <input type="number" id="custom_density" value="1.24" step="0.01" min="0.5" max="3"
@@ -1375,31 +1386,31 @@ input[type=number]{width:80px}
       <span style="font-size:12px;color:#8b949e">g/cm³</span>
     </span>
   </h2>
-  <div class="model-info show" id="modelinfo" style="display:block;margin-bottom:8px">选择文件后自动显示</div>
+  <div class="model-info show" id="modelinfo" style="display:block;margin-bottom:8px"><span data-i18n="选择文件后自动显示">选择文件后自动显示</span></div>
   <div id="preview_param_hint" style="margin-bottom:6px"></div>
   <div id="section_progress" style="display:none;margin-bottom:8px">
-    <div style="font-size:12px;color:#8b949e;margin-bottom:4px">正在计算投影截面，请稍候...</div>
+    <div style="font-size:12px;color:#8b949e;margin-bottom:4px"><span data-i18n="正在计算投影截面，请稍候...">正在计算投影截面，请稍候...</span></div>
     <div class="progress active" style="display:block"></div>
   </div>
   <div style="position:relative">
-    <button class="btn secondary" style="position:absolute;top:6px;right:6px;z-index:5;padding:2px 10px;font-size:11px" onclick="openZoom()" title="放大查看首层预览二维图">⛶ 展开</button>
+    <button class="btn secondary" style="position:absolute;top:6px;right:6px;z-index:5;padding:2px 10px;font-size:11px" onclick="openZoom()" title="放大查看首层预览二维图" data-i18n-tt="放大查看首层预览二维图"><span data-i18n="⛶ 展开">⛶ 展开</span></button>
     <div id="section_svg" style="width:100%;min-height:120px;max-height:420px;background:#0d1117;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center">
-      <span style="color:#484f58;font-size:13px">选择文件后自动显示</span>
+      <span style="color:#484f58;font-size:13px"><span data-i18n="选择文件后自动显示">选择文件后自动显示</span></span>
     </div>
   </div>
   <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-    <label class="lg-item" id="lg_item_projection" title="点击勾选/取消该图层显示"><input type="checkbox" checked onchange="toggleLayer('projection',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#274568;border:1px solid #58a6ff;border-radius:2px"></span> 模型投影</label>
-    <label class="lg-item" id="lg_item_film" title="覆膜区域：含被填充的孔"><input type="checkbox" checked onchange="toggleLayer('film',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#1f4b40;border:1px solid #3fb68b;border-radius:2px"></span> 薄膜</label>
-    <label class="lg-item" id="lg_item_exterior" title="点击勾选/取消该图层显示"><input type="checkbox" checked onchange="toggleLayer('exterior',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#1e3a5c;border:1px solid #58a6ff;border-radius:2px"></span> 底层截面</label>
-    <label class="lg-item" id="lg_item_holes" title="保留未覆膜的孔"><input type="checkbox" checked onchange="toggleLayer('holes',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#423365;border:1px solid #a371f7;border-radius:2px"></span> 孔洞</label>
+    <label class="lg-item" id="lg_item_projection" title="点击勾选/取消该图层显示" data-i18n-tt="点击勾选/取消该图层显示"><input type="checkbox" checked onchange="toggleLayer('projection',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#274568;border:1px solid #58a6ff;border-radius:2px"></span><span data-i18n="模型投影"> 模型投影</span></label>
+    <label class="lg-item" id="lg_item_film" title="覆膜区域：含被填充的孔" data-i18n-tt="覆膜区域：含被填充的孔"><input type="checkbox" checked onchange="toggleLayer('film',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#1f4b40;border:1px solid #3fb68b;border-radius:2px"></span><span data-i18n="薄膜"> 薄膜</span></label>
+    <label class="lg-item" id="lg_item_exterior" title="点击勾选/取消该图层显示" data-i18n-tt="点击勾选/取消该图层显示"><input type="checkbox" checked onchange="toggleLayer('exterior',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#1e3a5c;border:1px solid #58a6ff;border-radius:2px"></span><span data-i18n="底层截面"> 底层截面</span></label>
+    <label class="lg-item" id="lg_item_holes" title="保留未覆膜的孔" data-i18n-tt="保留未覆膜的孔"><input type="checkbox" checked onchange="toggleLayer('holes',this.checked)" style="margin:0"> <span style="display:inline-block;width:10px;height:10px;background:#423365;border:1px solid #a371f7;border-radius:2px"></span><span data-i18n="孔洞"> 孔洞</span></label>
   </div>
-  <div id="elevation_legend" style="margin-top:6px;font-size:12px;color:#8b949e;display:none">标高刻度：平台 <span style="color:#58a6ff">0</span> ｜ 切片 z=<span id="elev_slice">--</span>mm ｜ 膜顶 z=<span id="elev_top">--</span>mm</div>
+  <div id="elevation_legend" style="margin-top:6px;font-size:12px;color:#8b949e;display:none"><span data-i18n="标高刻度：平台">标高刻度：平台</span> <span style="color:#58a6ff">0</span><span data-i18n="｜ 切片 z="> ｜ 切片 z=</span><span id="elev_slice">--</span><span data-i18n="mm ｜ 膜顶 z=">mm ｜ 膜顶 z=</span><span id="elev_top">--</span>mm</div>
   <div id="section_extra"></div>
 </div>
 
 <!-- 操作按钮（右栏最底部） -->
 <div class="card">
-  <button class="btn" id="btnRun" onclick="doRun()" style="width:100%;margin-bottom:8px;padding:10px 18px;font-size:15px">🚀 开始生成</button>
+  <button class="btn" id="btnRun" onclick="doRun()" style="width:100%;margin-bottom:8px;padding:10px 18px;font-size:15px"><span data-i18n="🚀 开始生成">🚀 开始生成</span></button>
   <div class="progress" id="progress"></div>
 </div>
 
@@ -1411,10 +1422,10 @@ input[type=number]{width:80px}
 <div id="export_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9998;align-items:center;justify-content:center">
   <div style="background:#161b22;border:1px solid #30363d;border-radius:8px;max-width:80vw;max-height:80vh;display:flex;flex-direction:column;padding:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <strong id="export_title" style="color:#58a6ff">导出预览</strong>
+      <strong id="export_title" style="color:#58a6ff"><span data-i18n="导出预览">导出预览</span></strong>
       <span>
-        <button class="btn secondary" style="padding:2px 10px;font-size:12px" onclick="downloadExport()">下载</button>
-        <button class="btn secondary" style="padding:2px 10px;font-size:12px" onclick="closeExport()">关闭</button>
+        <button class="btn secondary" style="padding:2px 10px;font-size:12px" onclick="downloadExport()"><span data-i18n="下载">下载</span></button>
+        <button class="btn secondary" style="padding:2px 10px;font-size:12px" onclick="closeExport()"><span data-i18n="关闭">关闭</span></button>
       </span>
     </div>
     <pre id="export_content" style="flex:1;overflow:auto;background:#0d1117;border-radius:6px;padding:10px;font-size:12px;color:#c9d1d9;white-space:pre-wrap;word-break:break-all;max-height:60vh"></pre>
@@ -1425,7 +1436,7 @@ input[type=number]{width:80px}
 <div id="folder_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9998;align-items:center;justify-content:center">
   <div class="fm-panel">
     <div class="fm-titlebar">
-      <span class="fm-title"><span class="fm-ico"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8 3.79289L5.93934 5.85355C5.84557 5.94732 5.71839 6 5.58579 6H1V4.5ZM1 7V11.5C1 12.8807 2.11929 14 3.5 14H12.5C13.8807 14 15 12.8807 15 11.5V6.5C15 5.11929 13.8807 4 12.5 4H9.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H1Z" fill="#f2b950"/></svg></span>选择输出目录</span>
+      <span class="fm-title"><span class="fm-ico"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8 3.79289L5.93934 5.85355C5.84557 5.94732 5.71839 6 5.58579 6H1V4.5ZM1 7V11.5C1 12.8807 2.11929 14 3.5 14H12.5C13.8807 14 15 12.8807 15 11.5V6.5C15 5.11929 13.8807 4 12.5 4H9.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H1Z" fill="#f2b950"/></svg></span><span data-i18n="选择输出目录">选择输出目录</span></span>
       <span class="fm-close" onclick="closeFolderModal()">✕</span>
     </div>
     <div class="fm-body">
@@ -1433,26 +1444,26 @@ input[type=number]{width:80px}
       <div class="fm-main">
         <div class="fm-crumbs" id="fm_crumbs"></div>
         <div class="fm-toolbar">
-          <button id="fm_up" class="fm-tbtn" onclick="fmUp()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M8.00001 14C7.58579 14 7.25001 13.6642 7.25001 13.25V4.46302L4.30894 7.75009C4.03274 8.05878 3.5586 8.08512 3.24991 7.80893C2.94122 7.53273 2.91488 7.05859 3.19108 6.7499L7.44107 1.9999C7.58335 1.84089 7.78663 1.75 8 1.75C8.21338 1.75 8.41666 1.84089 8.55894 1.9999L12.8089 6.7499C13.0851 7.05859 13.0588 7.53273 12.7501 7.80893C12.4414 8.08512 11.9673 8.05878 11.6911 7.75009L8.75001 4.46302V13.25C8.75001 13.6642 8.41422 14 8.00001 14Z" fill="currentColor"/></svg></span>上级</button>
-          <button class="fm-tbtn" onclick="fmGoTop()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M3.50098 2C2.67255 2 2.00098 2.67157 2.00098 3.5V10.4971C2.00098 11.3256 2.67255 11.9971 3.50098 11.9971H6.00012V13H4.49573C4.21959 13 3.99573 13.2239 3.99573 13.5C3.99573 13.7761 4.21959 14 4.49573 14H11.5001C11.7763 14 12.0001 13.7761 12.0001 13.5C12.0001 13.2239 11.7763 13 11.5001 13H10.0001V11.9971H12.501C13.3294 11.9971 14.001 11.3256 14.001 10.4971V3.5C14.001 2.67157 13.3294 2 12.501 2H3.50098ZM9.00012 11.9971V13H7.00012V11.9971H9.00012Z" fill="#58a6ff"/></svg></span>此电脑</button>
-          <button class="fm-tbtn" onclick="fmRefresh()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M3.5 8C3.5 5.51472 5.51472 3.5 8 3.5C9.33213 3.5 10.5296 4.07854 11.3543 5H9.75C9.33579 5 9 5.33579 9 5.75C9 6.16421 9.33579 6.5 9.75 6.5H12.75C13.1642 6.5 13.5 6.16421 13.5 5.75V2.75C13.5 2.33579 13.1642 2 12.75 2C12.3358 2 12 2.33579 12 2.75V3.52793C10.9389 2.57829 9.53718 2 8 2C4.68629 2 2 4.68629 2 8C2 11.3137 4.68629 14 8 14C11.0248 14 13.5257 11.7624 13.9399 8.85192C13.9982 8.44184 13.7131 8.0621 13.303 8.00374C12.8929 7.94538 12.5132 8.23052 12.4548 8.6406C12.1444 10.8222 10.2675 12.5 8 12.5C5.51472 12.5 3.5 10.4853 3.5 8Z" fill="currentColor"/></svg></span>刷新</button>
-          <button class="fm-tbtn" onclick="fmMkdir()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8 3.79289L5.93934 5.85355C5.84557 5.94732 5.71839 6 5.58579 6H1V4.5ZM1 7V11.5C1 12.8807 2.11929 14 3.5 14H6.59971C6.21628 13.2499 6 12.4002 6 11.5C6 8.46243 8.46243 6 11.5 6C12.8296 6 14.0491 6.47182 15 7.25716V6.5C15 5.11929 13.8807 4 12.5 4H9.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H1ZM16 11.5C16 13.9853 13.9853 16 11.5 16C9.01472 16 7 13.9853 7 11.5C7 9.01472 9.01472 7 11.5 7C13.9853 7 16 9.01472 16 11.5ZM12 9.5C12 9.22386 11.7761 9 11.5 9C11.2239 9 11 9.22386 11 9.5V11H9.5C9.22386 11 9 11.2239 9 11.5C9 11.7761 9.22386 12 9.5 12H11V13.5C11 13.7761 11.2239 14 11.5 14C11.7761 14 12 13.7761 12 13.5V12H13.5C13.7761 12 14 11.7761 14 11.5C14 11.2239 13.7761 11 13.5 11H12V9.5Z" fill="currentColor"/></svg></span>新建文件夹</button>
+          <button id="fm_up" class="fm-tbtn" onclick="fmUp()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M8.00001 14C7.58579 14 7.25001 13.6642 7.25001 13.25V4.46302L4.30894 7.75009C4.03274 8.05878 3.5586 8.08512 3.24991 7.80893C2.94122 7.53273 2.91488 7.05859 3.19108 6.7499L7.44107 1.9999C7.58335 1.84089 7.78663 1.75 8 1.75C8.21338 1.75 8.41666 1.84089 8.55894 1.9999L12.8089 6.7499C13.0851 7.05859 13.0588 7.53273 12.7501 7.80893C12.4414 8.08512 11.9673 8.05878 11.6911 7.75009L8.75001 4.46302V13.25C8.75001 13.6642 8.41422 14 8.00001 14Z" fill="currentColor"/></svg></span><span data-i18n="上级">上级</span></button>
+          <button class="fm-tbtn" onclick="fmGoTop()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M3.50098 2C2.67255 2 2.00098 2.67157 2.00098 3.5V10.4971C2.00098 11.3256 2.67255 11.9971 3.50098 11.9971H6.00012V13H4.49573C4.21959 13 3.99573 13.2239 3.99573 13.5C3.99573 13.7761 4.21959 14 4.49573 14H11.5001C11.7763 14 12.0001 13.7761 12.0001 13.5C12.0001 13.2239 11.7763 13 11.5001 13H10.0001V11.9971H12.501C13.3294 11.9971 14.001 11.3256 14.001 10.4971V3.5C14.001 2.67157 13.3294 2 12.501 2H3.50098ZM9.00012 11.9971V13H7.00012V11.9971H9.00012Z" fill="#58a6ff"/></svg></span><span data-i18n="此电脑">此电脑</span></button>
+          <button class="fm-tbtn" onclick="fmRefresh()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M3.5 8C3.5 5.51472 5.51472 3.5 8 3.5C9.33213 3.5 10.5296 4.07854 11.3543 5H9.75C9.33579 5 9 5.33579 9 5.75C9 6.16421 9.33579 6.5 9.75 6.5H12.75C13.1642 6.5 13.5 6.16421 13.5 5.75V2.75C13.5 2.33579 13.1642 2 12.75 2C12.3358 2 12 2.33579 12 2.75V3.52793C10.9389 2.57829 9.53718 2 8 2C4.68629 2 2 4.68629 2 8C2 11.3137 4.68629 14 8 14C11.0248 14 13.5257 11.7624 13.9399 8.85192C13.9982 8.44184 13.7131 8.0621 13.303 8.00374C12.8929 7.94538 12.5132 8.23052 12.4548 8.6406C12.1444 10.8222 10.2675 12.5 8 12.5C5.51472 12.5 3.5 10.4853 3.5 8Z" fill="currentColor"/></svg></span><span data-i18n="刷新">刷新</span></button>
+          <button class="fm-tbtn" onclick="fmMkdir()"><span class="fm-ibox" style="margin-right:5px"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8 3.79289L5.93934 5.85355C5.84557 5.94732 5.71839 6 5.58579 6H1V4.5ZM1 7V11.5C1 12.8807 2.11929 14 3.5 14H6.59971C6.21628 13.2499 6 12.4002 6 11.5C6 8.46243 8.46243 6 11.5 6C12.8296 6 14.0491 6.47182 15 7.25716V6.5C15 5.11929 13.8807 4 12.5 4H9.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H1ZM16 11.5C16 13.9853 13.9853 16 11.5 16C9.01472 16 7 13.9853 7 11.5C7 9.01472 9.01472 7 11.5 7C13.9853 7 16 9.01472 16 11.5ZM12 9.5C12 9.22386 11.7761 9 11.5 9C11.2239 9 11 9.22386 11 9.5V11H9.5C9.22386 11 9 11.2239 9 11.5C9 11.7761 9.22386 12 9.5 12H11V13.5C11 13.7761 11.2239 14 11.5 14C11.7761 14 12 13.7761 12 13.5V12H13.5C13.7761 12 14 11.7761 14 11.5C14 11.2239 13.7761 11 13.5 11H12V9.5Z" fill="currentColor"/></svg></span><span data-i18n="新建文件夹">新建文件夹</span></button>
           <span style="flex:1"></span>
-          <span class="fm-hint">双击进入 · 回车选定</span>
+          <span class="fm-hint"><span data-i18n="双击进入 · 回车选定">双击进入 · 回车选定</span></span>
         </div>
         <div class="fm-list" id="fm_list"></div>
       </div>
     </div>
     <div class="fm-pathrow">
-      <label>路径</label>
+      <label><span data-i18n="路径">路径</span></label>
       <input type="text" id="fm_path" placeholder="可直接输入路径，如 D:\\输出" onkeydown="if(event.key==='Enter')fmConfirm()">
     </div>
     <div class="fm-footer">
       <span style="font-size:11px;color:#484f58" id="fm_selected_hint"></span>
       <span style="flex:1"></span>
-      <span class="fm-syslink" onclick="pickOutputDirSystem()">使用系统对话框…</span>
-      <button class="btn secondary" style="padding:6px 14px" onclick="closeFolderModal()">取消</button>
-      <button class="btn" style="padding:6px 16px" onclick="fmConfirm()">选择此文件夹</button>
+      <span class="fm-syslink" onclick="pickOutputDirSystem()"><span data-i18n="使用系统对话框…">使用系统对话框…</span></span>
+      <button class="btn secondary" style="padding:6px 14px" onclick="closeFolderModal()"><span data-i18n="取消">取消</span></button>
+      <button class="btn" style="padding:6px 16px" onclick="fmConfirm()"><span data-i18n="选择此文件夹">选择此文件夹</span></button>
     </div>
   </div>
 </div>
@@ -1467,10 +1478,10 @@ input[type=number]{width:80px}
     <div style="position:absolute;top:8px;right:12px;z-index:2;display:flex;gap:6px">
       <button class="btn secondary" onclick="zoomStep(1.25)" title="放大">＋</button>
       <button class="btn secondary" onclick="zoomStep(0.8)" title="缩小">－</button>
-      <button class="btn secondary" onclick="zoomReset()">复位</button>
-      <button class="btn secondary" onclick="closeZoom()">✕ 关闭</button>
+      <button class="btn secondary" onclick="zoomReset()"><span data-i18n="复位">复位</span></button>
+      <button class="btn secondary" onclick="closeZoom()"><span data-i18n="✕ 关闭">✕ 关闭</span></button>
     </div>
-    <div style="position:absolute;bottom:8px;left:12px;font-size:11px;color:#484f58;z-index:2">滚轮缩放 · 按住拖拽平移</div>
+    <div style="position:absolute;bottom:8px;left:12px;font-size:11px;color:#484f58;z-index:2"><span data-i18n="滚轮缩放 · 按住拖拽平移">滚轮缩放 · 按住拖拽平移</span></div>
     <div id="zoom_svg" style="width:100%;height:100%;cursor:grab;transform-origin:center center"
       onmousedown="zoomStart(event)" onwheel="zoomWheel(event)"></div>
   </div>
@@ -1479,6 +1490,43 @@ input[type=number]{width:80px}
 <!-- 单文件/批量参数弹窗：初始值取当前全局参数（单文件模式取该文件已有定制） -->
 <!-- 居中参数弹窗已移除：单文件参数改为行内下拉（toggleParamPanel） -->
 
+
+<script>
+(function(){
+var D = {"zh-TW": {"FirstCoat — 首层附着膜生成器": "FirstCoat — 首層附著膜產生器", "v1.9.0 — 首层附着膜生成器": "v1.9.0 — 首層附著膜產生器", "⚙ 记忆&配置": "⚙ 記憶&設定", "📋 日志": "📋 日誌", "记忆模式（自动保存设置）": "記憶模式（自動儲存設定）", "完成后打开目录": "完成後開啟目錄", "启用预览图 PNG 导出": "啟用預覽圖 PNG 匯出", "启用膜轮廓 DXF 导出": "啟用膜輪廓 DXF 匯出", "导出配置...": "匯出設定...", "导入配置...": "匯入設定...", "导出": "匯出", "清空": "清空", "文件": "檔案", "拖入文件到此处，或点击选择": "拖入檔案到此处，或點擊選擇", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS": "支援格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS", "全选": "全選", "下一个 ▾": "下一個 ▾", "上一个 ▴": "上一個 ▴", "收起 ▲": "收起 ▲", "展开全部 ▼": "展開全部 ▼", "批处理参数": "批處理參數", "朝向": "朝向", "不设置（保持各文件当前朝向）": "不設定（保持各檔案目前朝向）", "原始朝向": "原始朝向", "翻转180°": "翻轉180°", "绕X 90°": "繞X 90°", "绕X -90°": "繞X -90°", "绕Y 90°": "繞Y 90°", "绕Y -90°": "繞Y -90°", "生成附着膜": "生成附著膜", "取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜": "取消勾選後僅做格式轉換（可配合朝向旋轉使用），不生成附著膜", "薄膜参数": "薄膜參數", "厚度(mm)": "厚度(mm)", "外扩(mm)": "外擴(mm)", "轮廓模式": "輪廓模式", "凸包全覆盖": "凸包全覆蓋", "沿边缘等距外扩": "沿邊緣等距外擴", "填充孔洞": "填充孔洞", "布尔并集(单Body)": "布林並集(單Body)", "跳过小孔 <": "跳過小孔 <", "跳过大孔 >": "跳过大孔 >", "输出目录": "輸出目錄", "浏览...": "瀏覽...", "文件名格式": "檔名格式", "🧩 拼名称": "🧩 拼名稱", "点下面的词块往右拼，拼成你想要的文件名格式：": "點下面的詞塊往右拼，拼成你想要的檔名格式：", "名称": "名稱", "参数": "參數", "符号": "符號", "撤销": "撤銷", "格式": "格式", "平台(mm)": "平台(mm)", "留空不检查": "留空不檢查", "应用到勾选文件": "應用到勾選文件", "首层预览": "首層預覽", "尼龙 PA · 1.14 g/cm³": "尼龍 PA · 1.14 g/cm³", "自定义耗材…": "自訂耗材…", "选择文件后自动显示": "選擇檔案後自動顯示", "正在计算投影截面，请稍候...": "正在計算投影截面，請稍候...", "⛶ 展开": "⛶ 展開", "模型投影": "模型投影", "薄膜": "薄膜", "底层截面": "底層截面", "孔洞": "孔洞", "标高刻度：平台": "標高刻度：平台", "｜ 切片 z=": "｜ 切片 z=", "mm ｜ 膜顶 z=": "mm ｜ 膜頂 z=", "🖼 导出预览图 PNG": "🖼 匯出預覽圖 PNG", "📐 导出膜轮廓 DXF": "📐 匯出膜輪廓 DXF", "🚀 开始生成": "🚀 開始生成", "导出预览": "匯出預覽", "下载": "下載", "关闭": "關閉", "选择输出目录": "選擇輸出目錄", "上级": "上級", "此电脑": "此電腦", "刷新": "刷新", "新建文件夹": "新建資料夾", "双击进入 · 回车选定": "雙擊進入 · 回車選定", "路径": "路徑", "使用系统对话框…": "使用系統對話框…", "取消": "取消", "选择此文件夹": "選擇此資料夾", "复位": "復位", "✕ 关闭": "✕ 關閉", "滚轮缩放 · 按住拖拽平移": "滾輪縮放 · 按住拖拽平移", "不支持的格式:": "不支援的格式:", "文件超过 2 GiB 上限，未上传:": "檔案超過 2 GiB 上限，未上傳:", "上传失败:": "上傳失敗:", "上传错误:": "上傳錯誤:", "｜ 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "｜ 無法連線本機服務：服務視窗可能已關閉——重新雙擊 run.bat 後刷新此頁", "请先勾选要应用的文件": "請先勾選要應用的文件", "（含朝向）": "（含朝向）", "请输入文件名关键字": "請輸入檔名關鍵字", "没有匹配的文件": "沒有匹配的文件", "填充孔": "填充孔", "不填充": "不填充", "凸包": "凸包", "边缘": "邊緣", "· 仅转换": "· 僅轉換", "已就绪": "已就緒", "超过 2 GiB 上限，未上传": "超過 2 GiB 上限，未上傳", "未就绪（上传中）": "未就緒（上傳中）", "计算中...": "計算中...", "请求失败": "請求失敗", "：本地服务可能未运行，请重新双击 run.bat 后刷新": "：本機服務可能未運行，請重新雙擊 run.bat 後刷新", "请先选择文件": "請先選擇文件", "导出失败": "匯出失敗", "已导出": "已匯出", "导出请求失败:": "匯出請求失敗:", "正在渲染预览图 PNG…": "正在渲染預覽圖 PNG…", "正在导出膜轮廓 DXF…": "正在匯出膜輪廓 DXF…", "预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情": "預覽數據缺失：模型載入失敗（可能是伴生檔案缺失或格式損壞），請查看詳情", "请先生成首层预览": "請先生成首層預覽", "加载中...": "載入中...", "✓ 是": "✓ 是", "✗ 否": "✗ 否", "设置加载失败，使用界面默认值": "設定載入失敗，使用介面預設值", "原名称": "原名稱", "原文件名": "原檔名", "扩展名": "副檔名", "大写扩展名": "大寫副檔名", "厚度": "厚度", "外扩": "外擴", "轮廓(凸包/沿边)": "輪廓(凸包/沿邊)", "孔洞(填/不填)": "孔洞(填/不填)", "下划线": "底線", "短横线": "連字符", "点": "點", "留空 = 原名_filled.": "留空 = 原名_filled.", "沿边": "沿邊", "填孔": "填孔", "不填孔": "不填孔", "并集": "並集", "非并集": "非並集", "膜": "膜", "转换": "轉換", "预览：": "預覽：", "请先勾选要处理的文件": "請先勾選要處理的文件", "请指定输出目录": "請指定輸出目錄", "无法提交任务:": "無法提交任務:", "错误:": "錯誤:", "开始生成": "開始生成", "配置已导入": "設定已匯入", "导入失败:": "匯入失敗:", "请输入输出目录路径：": "請輸入輸出目錄路徑：", "快速访问": "快速訪問", "总": "總", "无法读取目录": "無法讀取目錄", "目录读取失败：": "目錄讀取失敗：", "已在最高层级（此电脑）": "已在最高層級（此電腦）", "新文件夹名称：": "新資料夾名稱：", "创建失败": "建立失敗", "创建失败：": "建立失敗：", "请输入或选择目录": "請輸入或選擇目錄", "（无子文件夹，可直接输入路径或新建）": "（無子資料夾，可直接輸入路徑或新建）", "警告": "警告", "没有可下载的内容": "沒有可下載的內容", "日志为空": "日誌為空", "日志导出预览": "日誌匯出預覽", "请先上传文件": "請先上傳文件", "是": "是", "否": "否", "自定义": "自訂", "全局": "全域", "文件名": "檔名", "尺寸 (mm)": "尺寸 (mm)", "体积 (cm³)": "體積 (cm³)", "耗材预估 (g)": "耗材預估 (g)", "水密性": "水密性", "参数来源": "參數來源", "已上传": "已上傳", "个文件": "個檔案", "已对": "已對", "个文件应用朝向": "個檔案應用朝向", "个文件应用批处理参数": "個檔案應用批處理參數", "匹配": "匹配", "批量处理": "批處理", "正在汇总": "正在汇总", "批量汇总表（": "批處理匯總表（", "个文件）": "個檔案）", "项 ·": "項 ·", "仅转换": "僅轉換", "首层总面积：": "首層總面積：", "模型": "模型", "薄膜占比：": "薄膜佔比：", "（模型面积极小，占比无参考意义）": "（模型面積極小，佔比無參考意義）", "（相当于模型面积的 +": "（相當於模型面積的 +", "）": "）", "薄膜耗材：": "薄膜耗材：", "g（按膜厚": "g（按膜厚", "mm，": "mm，", "覆膜总尺寸：": "覆膜總尺寸：", "尺寸：": "尺寸：", "表面积：": "表面積：", "体积：": "體積：", "预估耗材：": "預估耗材：", "水密性：": "水密性：", "⚙ 此文件使用自定义参数（预览按该文件参数渲染）": "⚙ 此檔案使用自訂參數（預覽按該檔案參數渲染）", "⚠ 模型投影面积极小（": "⚠ 模型投影面積極小（", "mm²），模型单位可能不是 mm：外扩等参数为绝对毫米值，相对此模型过大，建议缩放模型后再处理": "mm²），模型單位可能不是 mm：外擴等參數為絕對毫米值，相對此模型過大，建議縮放模型後再處理", "水密性：✓ = 网格封闭可正常打印；参数来源\"自定义\" = 该文件使用覆盖批处理的单独参数。": "水密性：✓ = 網格封閉可正常打印；參數來源\"自訂\" = 該檔案使用覆蓋批處理的單獨參數。", "切片": "切片", "膜顶": "膜頂", "平台": "平台", "（模型 ": "（模型 ", "薄膜 ": "薄膜 ", "%（模型面积极小，占比无参考意义）": "%（模型面積極小，佔比無參考意義）", "%）": "%）", "g（按膜厚 ": "g（按膜厚 ", "耗材预估（g) = 体积（cm³) × 当前耗材密度（": "耗材預估（g) = 體積（cm³) × 目前耗材密度（", "，仅计算模型实体本身、不含附着膜；": "，僅計算模型實體本身、不含附著膜；", "沿边缘外扩": "沿邊緣外擴", "布尔并集": "布林並集", "输出格式": "輸出格式", "跟随批处理": "跟隨批處理", "默认朝向": "預設朝向", "恢复批处理参数值": "恢復批處理參數值", "收起": "收起", "移除": "移除", "单独设置该文件参数": "單獨設置該檔案參數", "勾选要参与处理的文件": "勾選要參與處理的文件", "该文件当前生效参数": "該檔案目前生效參數", "文件大小": "檔案大小", "从队列移除该文件": "從佇列移除該檔案", "拖动调整最多同时显示的文件数": "拖動調整最多同時顯示的檔案數", "放大查看首层预览二维图": "放大查看首層預覽二維圖", "耗材材质（影响重量预估）": "耗材材質（影響重量預估）", "薄膜厚度": "薄膜厚度", "点击勾选/取消该图层显示": "點擊勾選/取消該圖層顯示", "覆膜区域：含被填充的孔": "覆膜區域：含被填充的孔", "保留未覆膜的孔": "保留未覆膜的孔", "将当前首层截面预览渲染导出为 PNG 图片（含标高刻度）": "將目前首層截面預覽渲染匯出為 PNG 圖片（含標高刻度）", "将当前膜轮廓导出为 DXF 二维工程图（外轮廓/内孔分层）": "將目前膜輪廓匯出為 DXF 二維工程圖（外輪廓/內孔分層）", "搜索文件名，回车跳转…": "搜尋檔名，迴車跳轉…", "输入输出目录，如 D:\\输出": "輸入輸出目錄，如 D:\\輸出", "留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接": "留空 = 原名_filled.副檔名；或點右側按鈕拼圖拼接", "留空 = 用左侧批处理目录": "留空 = 用左側批處理目錄", "宽": "寬", "深": "深", "| 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| 無法連接本地服務：服務視窗可能已關閉——重新雙擊 run.bat 後刷新此頁", "%（相当于模型面积的 +": "%（相當於模型面積的 +", "拼名称": "拼名稱", "耗材预估(g) = 体积(cm³) × 当前耗材密度（": "耗材預估(g) = 體積(cm³) × 目前耗材密度（", "跳过小孔 &lt;": "跳過小孔 &lt;", "跳过大孔 &gt;": "跳过大孔 &gt;", "打印平台宽度，留空不检查": "打印平台寬度，留空不檢查", "打印平台深度，留空不检查": "打印平台深度，留空不檢查", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX": "支援格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX", "支持格式：STL": "支援格式：STL"}, "en": {"FirstCoat — 首层附着膜生成器": "FirstCoat — First-Layer Adhesion Film Generator", "v1.9.0 — 首层附着膜生成器": "v1.9.0 — First-Layer Adhesion Film Generator", "⚙ 记忆&配置": "⚙ Settings", "📋 日志": "📋 Log", "记忆模式（自动保存设置）": "Memory mode (auto-save settings)", "完成后打开目录": "Open folder when done", "启用预览图 PNG 导出": "Enable preview PNG export", "启用膜轮廓 DXF 导出": "Enable film contour DXF export", "导出配置...": "Export settings...", "导入配置...": "Import settings...", "导出": "Export", "清空": "Clear", "文件": "FILES", "拖入文件到此处，或点击选择": "Drag files here, or click to browse", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS": "Supported formats: STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS", "全选": "Select all", "下一个 ▾": "Next ▾", "上一个 ▴": "Previous ▴", "收起 ▲": "Collapse ▲", "展开全部 ▼": "Expand all ▼", "批处理参数": "Batch settings", "朝向": "Orientation", "不设置（保持各文件当前朝向）": "Not set (keep each file's current orientation)", "原始朝向": "Original orientation", "翻转180°": "Flip 180°", "绕X 90°": "Rotate X 90°", "绕X -90°": "Rotate X -90°", "绕Y 90°": "Rotate Y 90°", "绕Y -90°": "Rotate Y -90°", "生成附着膜": "Generate adhesion film", "取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜": "When unchecked, only format conversion is done (can be combined with orientation rotation); no adhesion film is generated", "薄膜参数": "Film settings", "厚度(mm)": "Thickness (mm)", "外扩(mm)": "Outward offset (mm)", "轮廓模式": "Outline mode", "凸包全覆盖": "Convex hull coverage", "沿边缘等距外扩": "Edge offset (equal distance)", "填充孔洞": "Fill holes", "布尔并集(单Body)": "Boolean union (single body)", "跳过小孔 <": "Skip holes smaller than <", "跳过大孔 >": "Skip holes larger than >", "输出目录": "Output folder", "浏览...": "Browse...", "文件名格式": "Filename pattern", "🧩 拼名称": "🧩 Filename builder", "点下面的词块往右拼，拼成你想要的文件名格式：": "Click the chips below to build your filename pattern:", "名称": "Name", "参数": "Params", "符号": "Symbols", "撤销": "Undo", "格式": "Format", "平台(mm)": "Build plate (mm)", "留空不检查": "Leave empty to skip check", "应用到勾选文件": "Apply to selected files", "首层预览": "FIRST-LAYER PREVIEW", "尼龙 PA · 1.14 g/cm³": "Nylon PA · 1.14 g/cm³", "自定义耗材…": "Custom material…", "选择文件后自动显示": "Shown automatically after selecting a file", "正在计算投影截面，请稍候...": "Computing projection section, please wait...", "⛶ 展开": "⛶ Expand", "模型投影": "Model projection", "薄膜": "film", "底层截面": "Contact footprint", "孔洞": "Holes", "标高刻度：平台": "Elevation: bed", "｜ 切片 z=": "| slice z=", "mm ｜ 膜顶 z=": "mm | film top z=", "🖼 导出预览图 PNG": "🖼 Export preview PNG", "📐 导出膜轮廓 DXF": "📐 Export film contour DXF", "🚀 开始生成": "🚀 Start", "导出预览": "Export preview", "下载": "Download", "关闭": "Close", "选择输出目录": "Select output folder", "上级": "Up level", "此电脑": "This PC", "刷新": "Refresh", "新建文件夹": "New folder", "双击进入 · 回车选定": "Double-click to open · Enter to select", "路径": "Path", "使用系统对话框…": "Use system dialog…", "取消": "Cancel", "选择此文件夹": "Select this folder", "复位": "Reset", "✕ 关闭": "✕ Close", "滚轮缩放 · 按住拖拽平移": "Scroll to zoom · drag to pan", "不支持的格式:": "Unsupported format:", "文件超过 2 GiB 上限，未上传:": "File exceeds the 2 GiB limit, not uploaded:", "上传失败:": "Upload failed:", "上传错误:": "Upload error:", "｜ 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| Cannot reach the local service: the service window may be closed — double-click run.bat again, then refresh this page", "请先勾选要应用的文件": "Please select the files to apply to first", "（含朝向）": "(incl. orientation)", "请输入文件名关键字": "Enter a filename keyword", "没有匹配的文件": "No matching files", "填充孔": "Holes filled", "不填充": "Holes open", "凸包": "Convex hull", "边缘": "Edge", "· 仅转换": "· convert only", "已就绪": "Ready", "超过 2 GiB 上限，未上传": "Exceeds 2 GiB limit, not uploaded", "未就绪（上传中）": "Not ready (uploading)", "计算中...": "Computing...", "请求失败": "Request failed", "：本地服务可能未运行，请重新双击 run.bat 后刷新": ": the local service may not be running — double-click run.bat again and refresh", "请先选择文件": "Please select a file first", "导出失败": "Export failed", "已导出": "Exported", "导出请求失败:": "Export request failed:", "正在渲染预览图 PNG…": "Rendering preview PNG…", "正在导出膜轮廓 DXF…": "Exporting film contour DXF…", "预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情": "Preview data missing: model failed to load (a sidecar file may be missing or the format is corrupt) — see details", "请先生成首层预览": "Generate the first-layer preview first", "加载中...": "Loading...", "✓ 是": "✓ Yes", "✗ 否": "✗ No", "设置加载失败，使用界面默认值": "Settings failed to load, using interface defaults", "原名称": "Original name", "原文件名": "Original filename", "扩展名": "Extension", "大写扩展名": "Uppercase extension", "厚度": "Thickness", "外扩": "Offset", "轮廓(凸包/沿边)": "Outline (hull/edge)", "孔洞(填/不填)": "Holes (fill/no)", "下划线": "Underscore", "短横线": "Hyphen", "点": "Dot", "留空 = 原名_filled.": "Empty = name_filled.", "沿边": "Edge", "填孔": "Fill holes", "不填孔": "Keep holes", "并集": "Union", "非并集": "No union", "膜": "Film", "转换": "Convert", "预览：": "Preview:", "请先勾选要处理的文件": "Please select the files to process first", "请指定输出目录": "Please specify an output folder", "无法提交任务:": "Cannot submit task:", "错误:": "Error:", "开始生成": "Start generating", "配置已导入": "Settings imported", "导入失败:": "Import failed:", "请输入输出目录路径：": "Enter the output folder path:", "快速访问": "Quick access", "总": "Total", "无法读取目录": "Cannot read folder", "目录读取失败：": "Failed to read folder:", "已在最高层级（此电脑）": "Already at the top level (This PC)", "新文件夹名称：": "New folder name:", "创建失败": "Creation failed", "创建失败：": "Creation failed:", "请输入或选择目录": "Enter or select a folder", "（无子文件夹，可直接输入路径或新建）": "(No subfolders — type a path or create one)", "警告": "Warning", "没有可下载的内容": "Nothing to download", "日志为空": "Log is empty", "日志导出预览": "Log export preview", "请先上传文件": "Please upload files first", "是": "Yes", "否": "No", "自定义": "Custom", "全局": "Global", "文件名": "Filename", "尺寸 (mm)": "Size (mm)", "体积 (cm³)": "Volume (cm³)", "耗材预估 (g)": "Est. material (g)", "水密性": "Watertight", "参数来源": "Params source", "已上传": "Uploaded", "个文件": "file(s)", "已对": "Applied to", "个文件应用朝向": "file(s): orientation", "个文件应用批处理参数": "file(s): batch settings", "匹配": "Match", "批量处理": "Processing batch", "正在汇总": "Aggregating", "批量汇总表（": "Batch summary (", "个文件）": "file(s))", "项 ·": "items ·", "仅转换": "convert only", "首层总面积：": "First-layer total area:", "模型": "model", "薄膜占比：": "Film share:", "（模型面积极小，占比无参考意义）": "(model area is tiny; share is not meaningful)", "（相当于模型面积的 +": "(equivalent to +", "）": ")", "薄膜耗材：": "Film material:", "g（按膜厚": "g (at film thickness", "mm，": "mm, ", "覆膜总尺寸：": "Overall film size:", "尺寸：": "Size:", "表面积：": "Surface area:", "体积：": "Volume:", "预估耗材：": "Est. material:", "水密性：": "Watertight:", "⚙ 此文件使用自定义参数（预览按该文件参数渲染）": "⚙ This file uses custom parameters (preview rendered with them)", "⚠ 模型投影面积极小（": "⚠ Model projection area is tiny (", "mm²），模型单位可能不是 mm：外扩等参数为绝对毫米值，相对此模型过大，建议缩放模型后再处理": "mm²) — the model unit may not be mm: parameters like offset are absolute millimeters, too large for this model; scale the model first", "水密性：✓ = 网格封闭可正常打印；参数来源\"自定义\" = 该文件使用覆盖批处理的单独参数。": "Watertight ✓ = closed mesh, printable; Params source \"Custom\" = this file uses its own parameters overriding the batch.", "切片": "slice", "膜顶": "film top", "平台": "bed", "（模型 ": "(model ", "薄膜 ": "film ", "%（模型面积极小，占比无参考意义）": "% (model area is tiny; share not meaningful)", "%）": "%)", "g（按膜厚 ": "g (at film thickness ", "耗材预估（g) = 体积（cm³) × 当前耗材密度（": "Est. material (g) = volume (cm³) × current material density (", "，仅计算模型实体本身、不含附着膜；": ", model solid only, adhesion film excluded;", "沿边缘外扩": "Edge offset", "布尔并集": "Boolean union", "输出格式": "Output format", "跟随批处理": "Follow batch", "默认朝向": "Default orientation", "恢复批处理参数值": "Restore batch parameter values", "收起": "Collapse", "移除": "Remove", "单独设置该文件参数": "Set parameters for this file individually", "勾选要参与处理的文件": "Select files to include in processing", "该文件当前生效参数": "Currently effective parameters of this file", "文件大小": "File size", "从队列移除该文件": "Remove this file from the queue", "拖动调整最多同时显示的文件数": "Drag to adjust the max number of files shown at once", "放大查看首层预览二维图": "Expand to view the first-layer 2D preview", "耗材材质（影响重量预估）": "Material (affects weight estimate)", "薄膜厚度": "Film thickness", "点击勾选/取消该图层显示": "Click to show/hide this layer", "覆膜区域：含被填充的孔": "Film area: includes filled holes", "保留未覆膜的孔": "Holes left uncovered by film", "将当前首层截面预览渲染导出为 PNG 图片（含标高刻度）": "Render the current first-layer section preview as a PNG image (incl. elevation scale)", "将当前膜轮廓导出为 DXF 二维工程图（外轮廓/内孔分层）": "Export the current film contour as a DXF 2D drawing (outer/inner holes on layers)", "搜索文件名，回车跳转…": "Search filenames, press Enter to jump…", "输入输出目录，如 D:\\输出": "Output folder, e.g. D:\\prints", "留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接": "Empty = name_filled.ext; or use the chip builder on the right", "留空 = 用左侧批处理目录": "Empty = use batch output folder at left", "宽": "W", "深": "D", "| 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| Cannot reach the local service: the service window may be closed — double-click run.bat again and refresh this page", "%（相当于模型面积的 +": "%(equivalent to +", "拼名称": "Name builder", "耗材预估(g) = 体积(cm³) × 当前耗材密度（": "Est. material (g) = volume (cm³) × current material density (", "跳过小孔 &lt;": "Skip holes smaller than &lt;", "跳过大孔 &gt;": "Skip holes larger than &gt;", "打印平台宽度，留空不检查": "Build plate width in mm; leave empty to skip the check", "打印平台深度，留空不检查": "Build plate depth in mm; leave empty to skip the check", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX": "Supported formats: STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX", "支持格式：STL": "Supported formats: STL"}, "es": {"FirstCoat — 首层附着膜生成器": "FirstCoat — Generador de película de adhesión de primera capa", "v1.9.0 — 首层附着膜生成器": "v1.9.0 — Generador de película de adhesión de primera capa", "⚙ 记忆&配置": "⚙ Ajustes", "📋 日志": "📋 Registro", "记忆模式（自动保存设置）": "Modo memoria (auto-guardado de ajustes)", "完成后打开目录": "Abrir carpeta al terminar", "启用预览图 PNG 导出": "Activar exportación PNG de vista previa", "启用膜轮廓 DXF 导出": "Activar exportación DXF del contorno", "导出配置...": "Exportar ajustes...", "导入配置...": "Importar ajustes...", "导出": "Exportar", "清空": "Vaciar", "文件": "ARCHIVOS", "拖入文件到此处，或点击选择": "Arrastra archivos aquí o haz clic para explorar", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS": "Formatos compatibles: STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS", "全选": "Seleccionar todo", "下一个 ▾": "Siguiente ▾", "上一个 ▴": "Anterior ▴", "收起 ▲": "Contraer ▲", "展开全部 ▼": "Expandir todo ▼", "批处理参数": "Ajustes por lotes", "朝向": "Orientación", "不设置（保持各文件当前朝向）": "No configurado (mantener la orientación actual de cada archivo)", "原始朝向": "Orientación original", "翻转180°": "Girar 180°", "绕X 90°": "Rotar X 90°", "绕X -90°": "Rotar X -90°", "绕Y 90°": "Rotar Y 90°", "绕Y -90°": "Rotar Y -90°", "生成附着膜": "Generar película de adhesión", "取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜": "Si se desmarca, solo se hace conversión de formato (combina con rotación); no se genera película de adhesión", "薄膜参数": "Ajustes de película", "厚度(mm)": "Grosor (mm)", "外扩(mm)": "Expandir hacia afuera (mm)", "轮廓模式": "Modo de contorno", "凸包全覆盖": "Cobertura de envolvente convexa", "沿边缘等距外扩": "Desplazamiento equidistante desde el borde", "填充孔洞": "Rellenar agujeros", "布尔并集(单Body)": "Unión booleana (cuerpo único)", "跳过小孔 <": "Omitir agujeros menores de <", "跳过大孔 >": "Omitir agujeros mayores de >", "输出目录": "Carpeta de salida", "浏览...": "Examinar...", "文件名格式": "Patrón de nombre de archivo", "🧩 拼名称": "🧩 Componer nombre", "点下面的词块往右拼，拼成你想要的文件名格式：": "Toca los bloques de abajo para formar el patrón de nombre:", "名称": "Nombre", "参数": "Parámetros", "符号": "Símbolos", "撤销": "Deshacer", "格式": "Formato", "平台(mm)": "Plataforma (mm)", "留空不检查": "Dejar vacío para no comprobar", "应用到勾选文件": "Aplicar a archivos seleccionados", "首层预览": "VISTA PREVIA DE PRIMERA CAPA", "尼龙 PA · 1.14 g/cm³": "Nailón PA · 1,14 g/cm³", "自定义耗材…": "Material personalizado…", "选择文件后自动显示": "Se muestra automáticamente al seleccionar un archivo", "正在计算投影截面，请稍候...": "Calculando sección de proyección, espere...", "⛶ 展开": "⛶ Expandir", "模型投影": "Proyección del modelo", "薄膜": "película", "底层截面": "Huella de contacto", "孔洞": "Agujeros", "标高刻度：平台": "Cota: cama", "｜ 切片 z=": "| capa z=", "mm ｜ 膜顶 z=": "mm | cima de película z=", "🖼 导出预览图 PNG": "🖼 Exportar PNG de vista previa", "📐 导出膜轮廓 DXF": "📐 Exportar contorno DXF", "🚀 开始生成": "🚀 Comenzar", "导出预览": "Vista previa de exportación", "下载": "Descargar", "关闭": "Cerrar", "选择输出目录": "Seleccionar carpeta de salida", "上级": "Subir", "此电脑": "Este equipo", "刷新": "Actualizar", "新建文件夹": "Nueva carpeta", "双击进入 · 回车选定": "Doble clic para entrar · Enter para seleccionar", "路径": "Ruta", "使用系统对话框…": "Usar diálogo del sistema…", "取消": "Cancelar", "选择此文件夹": "Seleccionar esta carpeta", "复位": "Reiniciar", "✕ 关闭": "✕ Cerrar", "滚轮缩放 · 按住拖拽平移": "Rueda para hacer zoom · arrastra para mover", "不支持的格式:": "Formato no compatible:", "文件超过 2 GiB 上限，未上传:": "El archivo supera el límite de 2 GiB, no se subió:", "上传失败:": "Error al subir:", "上传错误:": "Error de subida:", "｜ 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| No se puede conectar al servicio local: es posible que la ventana del servicio esté cerrada; vuelve a hacer doble clic en run.bat y actualiza esta página", "请先勾选要应用的文件": "Primero marca los archivos a los que aplicar", "（含朝向）": "(incl. orientación)", "请输入文件名关键字": "Introduce una palabra clave del nombre", "没有匹配的文件": "No hay archivos que coincidan", "填充孔": "Agujeros rellenos", "不填充": "Agujeros abiertos", "凸包": "Envolvente convexa", "边缘": "Borde", "· 仅转换": "· solo convertir", "已就绪": "Listo", "超过 2 GiB 上限，未上传": "Supera el límite de 2 GiB, no subido", "未就绪（上传中）": "No listo (subiendo)", "计算中...": "Calculando...", "请求失败": "Solicitud fallida", "：本地服务可能未运行，请重新双击 run.bat 后刷新": ": es posible que el servicio local no esté en marcha; vuelve a ejecutar run.bat y actualice", "请先选择文件": "Primero seleccione un archivo", "导出失败": "Error al exportar", "已导出": "Exportado", "导出请求失败:": "Error en la solicitud de exportación:", "正在渲染预览图 PNG…": "Renderizando PNG de vista previa…", "正在导出膜轮廓 DXF…": "Exportando contorno DXF de la película…", "预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情": "Faltan datos de vista previa: error al cargar el modelo (puede faltar un archivo asociado o el formato está dañado); vea los detalles", "请先生成首层预览": "Genere primero la vista previa de la primera capa", "加载中...": "Cargando...", "✓ 是": "✓ Sí", "✗ 否": "✗ No", "设置加载失败，使用界面默认值": "Error al cargar los ajustes; se usan los valores predeterminados", "原名称": "Nombre original", "原文件名": "Nombre de archivo original", "扩展名": "Extensión", "大写扩展名": "Extensión en mayúsculas", "厚度": "Grosor", "外扩": "Desplazamiento", "轮廓(凸包/沿边)": "Contorno (convexo/borde)", "孔洞(填/不填)": "Agujeros (rellenar/no)", "下划线": "Guion bajo", "短横线": "Guion", "点": "Punto", "留空 = 原名_filled.": "Vacío = nombre_filled.", "沿边": "Borde", "填孔": "Rellenar", "不填孔": "No rellenar", "并集": "Unión", "非并集": "Sin unión", "膜": "Película", "转换": "Convertir", "预览：": "Vista previa:", "请先勾选要处理的文件": "Primero marca los archivos a procesar", "请指定输出目录": "Especifique una carpeta de salida", "无法提交任务:": "No se puede enviar la tarea:", "错误:": "Error:", "开始生成": "Comenzar a generar", "配置已导入": "Ajustes importados", "导入失败:": "Error al importar:", "请输入输出目录路径：": "Introduzca la ruta de la carpeta de salida:", "快速访问": "Acceso rápido", "总": "Total", "无法读取目录": "No se puede leer la carpeta", "目录读取失败：": "Error al leer la carpeta:", "已在最高层级（此电脑）": "Ya está en el nivel superior (Este equipo)", "新文件夹名称：": "Nombre de la nueva carpeta:", "创建失败": "Error al crear", "创建失败：": "Error al crear:", "请输入或选择目录": "Introduzca o seleccione una carpeta", "（无子文件夹，可直接输入路径或新建）": "(Sin subcarpetas: escriba una ruta o cree una)", "警告": "Advertencia", "没有可下载的内容": "No hay contenido para descargar", "日志为空": "El registro está vacío", "日志导出预览": "Vista previa de exportación del registro", "请先上传文件": "Primero suba archivos", "是": "Sí", "否": "No", "自定义": "Personalizado", "全局": "Global", "文件名": "Nombre de archivo", "尺寸 (mm)": "Tamaño (mm)", "体积 (cm³)": "Volumen (cm³)", "耗材预估 (g)": "Material est. (g)", "水密性": "Hermético", "参数来源": "Origen de parámetros", "已上传": "Subido", "个文件": "archivo(s)", "已对": "Aplicado a", "个文件应用朝向": "archivo(s): orientación", "个文件应用批处理参数": "archivo(s): ajustes por lotes", "匹配": "Coincidencia", "批量处理": "Procesando lote", "正在汇总": "Agregando", "批量汇总表（": "Resumen por lotes (", "个文件）": "archivo(s))", "项 ·": "elementos ·", "仅转换": "solo conversión", "首层总面积：": "Superficie total de primera capa:", "模型": "modelo", "薄膜占比：": "Proporción de película:", "（模型面积极小，占比无参考意义）": "(la superficie del modelo es mínima; la proporción no es significativa)", "（相当于模型面积的 +": "(equivalente al +", "）": ")", "薄膜耗材：": "Material de la película:", "g（按膜厚": "g (con grosor de película", "mm，": "mm, ", "覆膜总尺寸：": "Tamaño total de la película:", "尺寸：": "Tamaño:", "表面积：": "Superficie:", "体积：": "Volumen:", "预估耗材：": "Material est.:", "水密性：": "Hermético:", "⚙ 此文件使用自定义参数（预览按该文件参数渲染）": "⚙ Este archivo usa parámetros personalizados (vista previa renderizada con ellos)", "⚠ 模型投影面积极小（": "⚠ La superficie de proyección del modelo es mínima (", "mm²），模型单位可能不是 mm：外扩等参数为绝对毫米值，相对此模型过大，建议缩放模型后再处理": "mm²); la unidad del modelo puede no ser mm: parámetros como el desplazamiento son milímetros absolutos, demasiado grandes para este modelo; escale el modelo primero", "水密性：✓ = 网格封闭可正常打印；参数来源\"自定义\" = 该文件使用覆盖批处理的单独参数。": "Hermético ✓ = malla cerrada, imprimible; Origen \"Personalizado\" = este archivo usa parámetros propios que sobrescriben los del lote.", "切片": "capa", "膜顶": "cima de la película", "平台": "cama", "（模型 ": "(modelo ", "薄膜 ": "película ", "%（模型面积极小，占比无参考意义）": "% (área del modelo mínima; proporción no significativa)", "%）": "%)", "g（按膜厚 ": "g (con grosor de ", "耗材预估（g) = 体积（cm³) × 当前耗材密度（": "Material est. (g) = volumen (cm³) × densidad actual (", "，仅计算模型实体本身、不含附着膜；": ", solo el sólido del modelo, sin película de adhesión;", "沿边缘外扩": "Desplazamiento desde el borde", "布尔并集": "Unión booleana", "输出格式": "Formato de salida", "跟随批处理": "Seguir por lotes", "默认朝向": "Orientación predeterminada", "恢复批处理参数值": "Restaurar parámetros del lote", "收起": "Contraer", "移除": "Quitar", "单独设置该文件参数": "Configurar parámetros de este archivo individualmente", "勾选要参与处理的文件": "Selecciona los archivos a procesar", "该文件当前生效参数": "Parámetros actuales de este archivo", "文件大小": "Tamaño de archivo", "从队列移除该文件": "Quitar este archivo de la cola", "拖动调整最多同时显示的文件数": "Arrastra para ajustar el nº máximo de archivos mostrados", "放大查看首层预览二维图": "Expandir para ver la vista 2D de la primera capa", "耗材材质（影响重量预估）": "Material (afecta la estimación de peso)", "薄膜厚度": "Grosor de la película", "点击勾选/取消该图层显示": "Haz clic para mostrar/ocultar esta capa", "覆膜区域：含被填充的孔": "Zona de película: incluye agujeros rellenos", "保留未覆膜的孔": "Agujeros sin cubrir con película", "将当前首层截面预览渲染导出为 PNG 图片（含标高刻度）": "Renderizar la vista previa de la sección actual como PNG (incl. escala de cotas)", "将当前膜轮廓导出为 DXF 二维工程图（外轮廓/内孔分层）": "Exportar el contorno actual como DXF 2D (contorno exterior/agujeros en capas)", "搜索文件名，回车跳转…": "Buscar nombres de archivo, Enter para ir…", "输入输出目录，如 D:\\输出": "Carpeta de salida, p. ej. D:\\salida", "留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接": "Vacío = nombre_filled.ext; o usa el compositor de bloques a la derecha", "留空 = 用左侧批处理目录": "Vacío = usar carpeta por lotes de la izquierda", "宽": "Ancho", "深": "Prof.", "| 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| No se puede conectar al servicio local: es posible que la ventana del servicio esté cerrada — vuelve a hacer doble clic en run.bat y actualiza esta página", "%（相当于模型面积的 +": "%(equivalente a +", "拼名称": "Componer nombre", "耗材预估(g) = 体积(cm³) × 当前耗材密度（": "Material estimado (g) = volumen (cm³) × densidad actual del material (", "跳过小孔 &lt;": "Omitir agujeros menores de &lt;", "跳过大孔 &gt;": "Omitir agujeros mayores de &gt;", "打印平台宽度，留空不检查": "Ancho de la plataforma en mm; deja vacío para omitir la comprobación", "打印平台深度，留空不检查": "Profundidad de la plataforma en mm; deja vacío para omitir la comprobación", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX": "Formatos compatibles: STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX", "支持格式：STL": "Formatos compatibles: STL"}, "fr": {"FirstCoat — 首层附着膜生成器": "FirstCoat — Générateur de film d'adhésion de première couche", "v1.9.0 — 首层附着膜生成器": "v1.9.0 — Générateur de film d'adhésion de première couche", "⚙ 记忆&配置": "⚙ Réglages", "📋 日志": "📋 Journal", "记忆模式（自动保存设置）": "Mode mémoire (enregistrement auto. des réglages)", "完成后打开目录": "Ouvrir le dossier à la fin", "启用预览图 PNG 导出": "Activer l'export PNG d'aperçu", "启用膜轮廓 DXF 导出": "Activer l'export DXF du contour", "导出配置...": "Exporter les réglages...", "导入配置...": "Importer les réglages...", "导出": "Exporter", "清空": "Effacer", "文件": "FICHIERS", "拖入文件到此处，或点击选择": "Glissez des fichiers ici ou cliquez pour parcourir", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS": "Formats pris en charge : STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS", "全选": "Tout sélectionner", "下一个 ▾": "Suivant ▾", "上一个 ▴": "Précédent ▴", "收起 ▲": "Réduire ▲", "展开全部 ▼": "Tout déployer ▼", "批处理参数": "Paramètres par lot", "朝向": "Orientation", "不设置（保持各文件当前朝向）": "Non défini (conserver l'orientation actuelle de chaque fichier)", "原始朝向": "Orientation d'origine", "翻转180°": "Retourner de 180°", "绕X 90°": "Pivoter X 90°", "绕X -90°": "Pivoter X -90°", "绕Y 90°": "Pivoter Y 90°", "绕Y -90°": "Pivoter Y -90°", "生成附着膜": "Générer le film d'adhésion", "取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜": "Si décoché, seule la conversion de format est effectuée (combinaison possible avec rotation) ; aucun film d'adhésion", "薄膜参数": "Paramètres du film", "厚度(mm)": "Épaisseur (mm)", "外扩(mm)": "Recul externe (mm)", "轮廓模式": "Mode de contour", "凸包全覆盖": "Couverture par enveloppe convexe", "沿边缘等距外扩": "Recul équidistant le long du bord", "填充孔洞": "Remplir les trous", "布尔并集(单Body)": "Union booléenne (corps unique)", "跳过小孔 <": "Ignorer les trous plus petits que <", "跳过大孔 >": "Ignorer les trous plus grands que >", "输出目录": "Dossier de sortie", "浏览...": "Parcourir...", "文件名格式": "Motif de nom de fichier", "🧩 拼名称": "🧩 Composer de nom", "点下面的词块往右拼，拼成你想要的文件名格式：": "Cliquez sur les blocs ci-dessous pour composer votre motif :", "名称": "Nom", "参数": "Paramètres", "符号": "Symboles", "撤销": "Annuler", "格式": "Format", "平台(mm)": "Plate de build (mm)", "留空不检查": "Laisser vide pour ne pas vérifier", "应用到勾选文件": "Appliquer aux fichiers sélectionnés", "首层预览": "APERÇU DE LA PREMIÈRE COUCHE", "尼龙 PA · 1.14 g/cm³": "Nylon PA · 1,14 g/cm³", "自定义耗材…": "Matériau personnalisé…", "选择文件后自动显示": "Affiché automatiquement après sélection d'un fichier", "正在计算投影截面，请稍候...": "Calcul du profil de projection, veuillez patienter...", "⛶ 展开": "⛶ Agrandir", "模型投影": "Projection du modèle", "薄膜": "film", "底层截面": "Empreinte de contact", "孔洞": "Trous", "标高刻度：平台": "Cote : plateau", "｜ 切片 z=": "| coupe z=", "mm ｜ 膜顶 z=": "mm | sommet du film z=", "🖼 导出预览图 PNG": "🖼 Exporter l'aperçu PNG", "📐 导出膜轮廓 DXF": "📐 Exporter le contour DXF", "🚀 开始生成": "🚀 Démarrer", "导出预览": "Aperçu d'exportation", "下载": "Télécharger", "关闭": "Fermer", "选择输出目录": "Sélectionner le dossier de sortie", "上级": "Monter", "此电脑": "Ce PC", "刷新": "Actualiser", "新建文件夹": "Nouveau dossier", "双击进入 · 回车选定": "Double-clic pour entrer · Entrée pour choisir", "路径": "Chemin", "使用系统对话框…": "Utiliser la boîte de dialogue système…", "取消": "Annuler", "选择此文件夹": "Sélectionner ce dossier", "复位": "Réinitialiser", "✕ 关闭": "✕ Fermer", "滚轮缩放 · 按住拖拽平移": "Molette pour zoomer · glisser pour déplacer", "不支持的格式:": "Format non pris en charge :", "文件超过 2 GiB 上限，未上传:": "Le fichier dépasse la limite de 2 GiB, non téléversé :", "上传失败:": "Échec du téléversement :", "上传错误:": "Erreur de téléversement :", "｜ 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| Impossible de rejoindre le service local : la fenêtre du service est peut-être fermée — relancez run.bat puis actualisez cette page", "请先勾选要应用的文件": "Veuillez d'abord cocher les fichiers concernés", "（含朝向）": "(orientation incluse)", "请输入文件名关键字": "Saisissez un mot-clé de nom de fichier", "没有匹配的文件": "Aucun fichier correspondant", "填充孔": "Trous remplis", "不填充": "Trous ouverts", "凸包": "Enveloppe convexe", "边缘": "Bord", "· 仅转换": "· conversion uniquement", "已就绪": "Prêt", "超过 2 GiB 上限，未上传": "Dépasse 2 GiB, non téléversé", "未就绪（上传中）": "Pas prêt (téléversement)", "计算中...": "Calcul...", "请求失败": "Échec de la requête", "：本地服务可能未运行，请重新双击 run.bat 后刷新": ": le service local ne tourne peut-être pas — relancez run.bat puis actualisez", "请先选择文件": "Veuillez d'abord sélectionner un fichier", "导出失败": "Échec de l'exportation", "已导出": "Exporté", "导出请求失败:": "Échec de la demande d'exportation :", "正在渲染预览图 PNG…": "Rendu de l'aperçu PNG…", "正在导出膜轮廓 DXF…": "Exportation du contour DXF…", "预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情": "Données d'aperçu manquantes : échec du chargement du modèle (fichier compagnon manquant ou format corrompu) — voir détails", "请先生成首层预览": "Générez d'abord l'aperçu de la première couche", "加载中...": "Chargement...", "✓ 是": "✓ Oui", "✗ 否": "✗ Non", "设置加载失败，使用界面默认值": "Échec du chargement des réglages, valeurs par défaut de l'interface utilisées", "原名称": "Nom original", "原文件名": "Nom de fichier d'origine", "扩展名": "Extension", "大写扩展名": "Extension en majuscules", "厚度": "Épaisseur", "外扩": "Recul", "轮廓(凸包/沿边)": "Contour (enveloppe/bord)", "孔洞(填/不填)": "Trous (remplir/non)", "下划线": "Soupir", "短横线": "Tiret", "点": "Point", "留空 = 原名_filled.": "Vide = nom_filled.", "沿边": "Bord", "填孔": "Remplir", "不填孔": "Ne pas remplir", "并集": "Union", "非并集": "Sans union", "膜": "Film", "转换": "Convertir", "预览：": "Aperçu :", "请先勾选要处理的文件": "Veuillez d'abord cocher les fichiers à traiter", "请指定输出目录": "Veuillez indiquer un dossier de sortie", "无法提交任务:": "Impossible d'envoyer la tâche :", "错误:": "Erreur :", "开始生成": "Démarrer la génération", "配置已导入": "Réglages importés", "导入失败:": "Échec de l'importation :", "请输入输出目录路径：": "Saisissez le chemin du dossier de sortie :", "快速访问": "Accès rapide", "总": "Total", "无法读取目录": "Impossible de lire le dossier", "目录读取失败：": "Échec de la lecture du dossier :", "已在最高层级（此电脑）": "Déjà au niveau supérieur (Ce PC)", "新文件夹名称：": "Nom du nouveau dossier :", "创建失败": "Échec de la création", "创建失败：": "Échec de la création :", "请输入或选择目录": "Saisissez ou sélectionnez un dossier", "（无子文件夹，可直接输入路径或新建）": "(Aucun sous-dossier : saisissez un chemin ou en créez un)", "警告": "Avertissement", "没有可下载的内容": "Rien à télécharger", "日志为空": "Le journal est vide", "日志导出预览": "Aperçu d'exportation du journal", "请先上传文件": "Veuillez d'abord téléverser des fichiers", "是": "Oui", "否": "Non", "自定义": "Personnalisé", "全局": "Global", "文件名": "Nom de fichier", "尺寸 (mm)": "Taille (mm)", "体积 (cm³)": "Volume (cm³)", "耗材预估 (g)": "Matériau estim. (g)", "水密性": "Étanchéité", "参数来源": "Source des paramètres", "已上传": "Téléversé", "个文件": "fichier(s)", "已对": "Appliqué à", "个文件应用朝向": "fichier(s) : orientation", "个文件应用批处理参数": "fichier(s) : paramètres par lot", "匹配": "Correspondance", "批量处理": "Traitement par lot", "正在汇总": "Agrégation", "批量汇总表（": "Résumé par lot (", "个文件）": "fichier(s))", "项 ·": "éléments ·", "仅转换": "conversion uniquement", "首层总面积：": "Surface totale de la première couche :", "模型": "modèle", "薄膜占比：": "Part du film :", "（模型面积极小，占比无参考意义）": "(surface du modèle trop faible ; le pourcentage n'a pas de sens)", "（相当于模型面积的 +": "(équivalent à +", "）": ")", "薄膜耗材：": "Matériau du film :", "g（按膜厚": "g (à l'épaisseur", "mm，": "mm, ", "覆膜总尺寸：": "Dimension totale du film :", "尺寸：": "Taille:", "表面积：": "Surface:", "体积：": "Volume:", "预估耗材：": "Matériau estim.:", "水密性：": "Étanchéité :", "⚙ 此文件使用自定义参数（预览按该文件参数渲染）": "⚙ Ce fichier utilise des paramètres personnalisés (aperçu rendu avec ceux-ci)", "⚠ 模型投影面积极小（": "⚠ La surface de projection du modèle est minime (", "mm²），模型单位可能不是 mm：外扩等参数为绝对毫米值，相对此模型过大，建议缩放模型后再处理": "mm²) — l'unité du modèle n'est peut-être pas le mm : des paramètres comme le recul sont des millimètres absolus, trop grands pour ce modèle ; réduisez d'abord l'échelle", "水密性：✓ = 网格封闭可正常打印；参数来源\"自定义\" = 该文件使用覆盖批处理的单独参数。": "Étanchéité ✓ = maillage fermé, imprimable ; Source \"Personnalisé\" = ce fichier utilise ses propres paramètres au lieu de ceux du lot.", "切片": "coupe", "膜顶": "sommet du film", "平台": "plateau", "（模型 ": "(modèle ", "薄膜 ": "film ", "%（模型面积极小，占比无参考意义）": "% (surface du modèle trop faible ; part sans signification)", "%）": "%)", "g（按膜厚 ": "g (à l'épaisseur ", "耗材预估（g) = 体积（cm³) × 当前耗材密度（": "Matériau estim. (g) = volume (cm³) × densité actuelle (", "，仅计算模型实体本身、不含附着膜；": ", solide du modèle uniquement, film d'adhésion exclu ;", "沿边缘外扩": "Recul le long du bord", "布尔并集": "Union booléenne", "输出格式": "Format de sortie", "跟随批处理": "Suivre le lot", "默认朝向": "Orientation par défaut", "恢复批处理参数值": "Restaurer les paramètres du lot", "收起": "Réduire", "移除": "Retirer", "单独设置该文件参数": "Paramètres individuels pour ce fichier", "勾选要参与处理的文件": "Sélectionner les fichiers à traiter", "该文件当前生效参数": "Paramètres actuellement en vigueur pour ce fichier", "文件大小": "Taille du fichier", "从队列移除该文件": "Retirer ce fichier de la file", "拖动调整最多同时显示的文件数": "Glisser pour ajuster le nombre max. de fichiers affichés", "放大查看首层预览二维图": "Agrander l'aperçu 2D de la première couche", "耗材材质（影响重量预估）": "Matériau (affecte l'estimation du poids)", "薄膜厚度": "Épaisseur du film", "点击勾选/取消该图层显示": "Cliquez pour afficher/masquer cette couche", "覆膜区域：含被填充的孔": "Zone du film : inclut les trous remplis", "保留未覆膜的孔": "Trous non couverts par le film", "将当前首层截面预览渲染导出为 PNG 图片（含标高刻度）": "Rendre l'aperçu de la section actuelle en PNG (avec échelle de cotes)", "将当前膜轮廓导出为 DXF 二维工程图（外轮廓/内孔分层）": "Exporter le contour actuel en DXF 2D (contour extérieur/trous en calques)", "搜索文件名，回车跳转…": "Rechercher des noms, Entrée pour aller…", "输入输出目录，如 D:\\输出": "Dossier de sortie, ex. D:\\sortie", "留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接": "Vide = name_filled.ext ; ou utilisez le composant à droite", "留空 = 用左侧批处理目录": "Vide = utiliser le dossier par lot à gauche", "宽": "L", "深": "Prof.", "| 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| Impossible de connecter le service local : la fenêtre du service est peut-être fermée — double-cliquez à nouveau sur run.bat puis actualisez cette page", "%（相当于模型面积的 +": "%(équivalent à +", "拼名称": "Composer le nom", "耗材预估(g) = 体积(cm³) × 当前耗材密度（": "Matériau estimatif (g) = volume (cm³) × densité actuelle du matériau (", "跳过小孔 &lt;": "Ignorer les trous plus petits que &lt;", "跳过大孔 &gt;": "Ignorer les trous plus grands que &gt;", "打印平台宽度，留空不检查": "Largeur de la plateforme en mm ; laissez vide pour ignorer la vérification", "打印平台深度，留空不检查": "Profondeur de la plateforme en mm ; laissez vide pour ignorer la vérification", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX": "Formats pris en charge : STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX", "支持格式：STL": "Formats pris en charge : STL"}, "de": {"FirstCoat — 首层附着膜生成器": "FirstCoat — Generator für Erste-Schicht-Adhäsionsfolie", "v1.9.0 — 首层附着膜生成器": "v1.9.0 — Generator für Erste-Schicht-Adhäsionsfolie", "⚙ 记忆&配置": "⚙ Einstellungen", "📋 日志": "📋 Protokoll", "记忆模式（自动保存设置）": "Speichermodus (Einstellungen automatisch speichern)", "完成后打开目录": "Ordner nach Abschluss öffnen", "启用预览图 PNG 导出": "Vorschau-PNG-Export aktivieren", "启用膜轮廓 DXF 导出": "Folienkontur-DXF-Export aktivieren", "导出配置...": "Einstellungen exportieren...", "导入配置...": "Einstellungen importieren...", "导出": "Exportieren", "清空": "Leeren", "文件": "DATEIEN", "拖入文件到此处，或点击选择": "Dateien hierher ziehen oder klicken zum Durchsuchen", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS": "Unterdstützte Formate: STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS", "全选": "Alle auswählen", "下一个 ▾": "Weiter ▾", "上一个 ▴": "Zurück ▴", "收起 ▲": "Einklappen ▲", "展开全部 ▼": "Alle ausklappen ▼", "批处理参数": "Batch-Einstellungen", "朝向": "Ausrichtung", "不设置（保持各文件当前朝向）": "Nicht gesetzt (aktuelle Ausrichtung jeder Datei beibehalten)", "原始朝向": "Originalausrichtung", "翻转180°": "Um 180° drehen", "绕X 90°": "Um X 90°", "绕X -90°": "Um X -90°", "绕Y 90°": "Um Y 90°", "绕Y -90°": "Um Y -90°", "生成附着膜": "Adhäsionsfolie generieren", "取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜": "Wenn deaktiviert, wird nur die Formatumwandlung durchgeführt (kombinierbar mit Drehung); keine Adhäsionsfolie", "薄膜参数": "Folien-Einstellungen", "厚度(mm)": "Dicke (mm)", "外扩(mm)": "Auswärtsversatz (mm)", "轮廓模式": "Konturmodus", "凸包全覆盖": "Konvexhülle-Abdeckung", "沿边缘等距外扩": "Gleichmäßiger Randabstand", "填充孔洞": "Löcher füllen", "布尔并集(单Body)": "Boolesche Vereinigung (einzelnes Body)", "跳过小孔 <": "Kleinere Löcher überspringen <", "跳过大孔 >": "Größere Löcher überspringen >", "输出目录": "Ausgabeordner", "浏览...": "Durchsuchen...", "文件名格式": "Dateinamensformat", "🧩 拼名称": "🧩 Dateiname basteln", "点下面的词块往右拼，拼成你想要的文件名格式：": "Klicken Sie unten auf die Bausteine, um Ihr Dateinamensformat zu bilden:", "名称": "Name", "参数": "Parameter", "符号": "Symbole", "撤销": "Rückgängig", "格式": "Format", "平台(mm)": "Baufläche (mm)", "留空不检查": "Leer lassen = nicht prüfen", "应用到勾选文件": "Auf ausgewählte Dateien anwenden", "首层预览": "ERSTE-SCHICHT-VORSCHAU", "尼龙 PA · 1.14 g/cm³": "Nylon PA · 1,14 g/cm³", "自定义耗材…": "Benutzerdefiniertes Material…", "选择文件后自动显示": "Wird nach Dateiauswahl automatisch angezeigt", "正在计算投影截面，请稍候...": "Projektionsquerschnitt wird berechnet, bitte warten...", "⛶ 展开": "⛶ Expandieren", "模型投影": "Modellprojektion", "薄膜": "Folie", "底层截面": "Kontaktfläche", "孔洞": "Löcher", "标高刻度：平台": "Kotenlinie: Bett", "｜ 切片 z=": "| Schicht z=", "mm ｜ 膜顶 z=": "mm | Folienoberkante z=", "🖼 导出预览图 PNG": "🖼 Vorschau-PNG exportieren", "📐 导出膜轮廓 DXF": "📐 Folienkontur-DXF exportieren", "🚀 开始生成": "🚀 Starten", "导出预览": "Exportvorschau", "下载": "Herunterladen", "关闭": "Schließen", "选择输出目录": "Ausgabeordner auswählen", "上级": "Eine Ebene höher", "此电脑": "Dieser PC", "刷新": "Aktualisieren", "新建文件夹": "Neuer Ordner", "双击进入 · 回车选定": "Doppelklick zum Öffnen · Enter zur Auswahl", "路径": "Pfad", "使用系统对话框…": "Systemdialog verwenden…", "取消": "Abbrechen", "选择此文件夹": "Diesen Ordner auswählen", "复位": "Zurücksetzen", "✕ 关闭": "✕ Schließen", "滚轮缩放 · 按住拖拽平移": "Mausrad zoomt · Ziehen verschiebt", "不支持的格式:": "Nicht unterstütztes Format:", "文件超过 2 GiB 上限，未上传:": "Datei überschreitet das 2-GiB-Limit, nicht hochgeladen:", "上传失败:": "Hochladen fehlgeschlagen:", "上传错误:": "Hochladefehler:", "｜ 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| Lokaler Dienst nicht erreichbar: Das Dienstfenster ist möglicherweise geschlossen — führen Sie run.bat erneut aus und aktualisieren Sie diese Seite", "请先勾选要应用的文件": "Bitte wählen Sie zuerst die zu verwendenden Dateien aus", "（含朝向）": "(inkl. Ausrichtung)", "请输入文件名关键字": "Dateinamensschlüsselwort eingeben", "没有匹配的文件": "Keine passenden Dateien", "填充孔": "Löcher gefüllt", "不填充": "Löcher offen", "凸包": "Konvexhülle", "边缘": "Kante", "· 仅转换": "· nur Konvertieren", "已就绪": "Bereit", "超过 2 GiB 上限，未上传": "Überschreitet 2 GiB, nicht hochgeladen", "未就绪（上传中）": "Nicht bereit (wird hochgeladen)", "计算中...": "Wird berechnet...", "请求失败": "Anfrage fehlgeschlagen", "：本地服务可能未运行，请重新双击 run.bat 后刷新": ": Der lokale Dienst läuft möglicherweise nicht — führen Sie run.bat erneut aus und aktualisieren", "请先选择文件": "Bitte wählen Sie zuerst eine Datei aus", "导出失败": "Export fehlgeschlagen", "已导出": "Exportiert", "导出请求失败:": "Exportanfrage fehlgeschlagen:", "正在渲染预览图 PNG…": "Vorschau-PNG wird gerendert…", "正在导出膜轮廓 DXF…": "Folienkontur-DXF wird exportiert…", "预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情": "Vorschau Daten fehlen: Modell konnte nicht geladen werden (Begleitdatei fehlt oder Format beschädigt) — Details ansehen", "请先生成首层预览": "Erstellen Sie zuerst die Erste-Schicht-Vorschau", "加载中...": "Wird geladen...", "✓ 是": "✓ Ja", "✗ 否": "✗ Nein", "设置加载失败，使用界面默认值": "Einstellungen konnten nicht geladen werden, Standards der Oberfläche werden verwendet", "原名称": "Originalname", "原文件名": "Originaldateiname", "扩展名": "Endung", "大写扩展名": "Große Endung", "厚度": "Dicke", "外扩": "Versatz", "轮廓(凸包/沿边)": "Kontur (Hülle/Kante)", "孔洞(填/不填)": "Löcher (füllen/nein)", "下划线": "Unterstrich", "短横线": "Gedächtnisstrich", "点": "Punkt", "留空 = 原名_filled.": "Leer = name_filled.", "沿边": "Kante", "填孔": "Füllen", "不填孔": "Nicht füllen", "并集": "Vereinigung", "非并集": "Ohne Vereinigung", "膜": "Folie", "转换": "Konvertieren", "预览：": "Vorschau:", "请先勾选要处理的文件": "Bitte wählen Sie zuerst die zu verarbeitenden Dateien aus", "请指定输出目录": "Bitte geben Sie einen Ausgabeordner an", "无法提交任务:": "Aufgabe kann nicht übermittelt werden:", "错误:": "Fehler:", "开始生成": "Generierung starten", "配置已导入": "Einstellungen importiert", "导入失败:": "Import fehlgeschlagen:", "请输入输出目录路径：": "Geben Sie den Pfad des Ausgabeordners ein:", "快速访问": "Schnellzugriff", "总": "Gesamt", "无法读取目录": "Ordner kann nicht gelesen werden", "目录读取失败：": "Ordner konnte nicht gelesen werden:", "已在最高层级（此电脑）": "Bereits im obersten Level (Dieser PC)", "新文件夹名称：": "Name des neuen Ordners:", "创建失败": "Erstellen fehlgeschlagen", "创建失败：": "Erstellen fehlgeschlagen:", "请输入或选择目录": "Ordner eingeben oder auswählen", "（无子文件夹，可直接输入路径或新建）": "(Kein Unterordner — Pfad eingeben oder neu erstellen)", "警告": "Warnung", "没有可下载的内容": "Nichts zum Herunterladen", "日志为空": "Protokoll ist leer", "日志导出预览": "Protokoll-Exportvorschau", "请先上传文件": "Bitte laden Sie zuerst Dateien hoch", "是": "Ja", "否": "Nein", "自定义": "Benutzerdefiniert", "全局": "Global", "文件名": "Dateiname", "尺寸 (mm)": "Größe (mm)", "体积 (cm³)": "Volumen (cm³)", "耗材预估 (g)": "Geschätztes Material (g)", "水密性": "Wasserdichtigkeit", "参数来源": "Parameterquelle", "已上传": "Hochgeladen", "个文件": "Datei(en)", "已对": "Angewendet auf", "个文件应用朝向": "Datei(en): Ausrichtung", "个文件应用批处理参数": "Datei(en): Batch-Einstellungen", "匹配": "Treffer", "批量处理": "Batch-Verarbeitung", "正在汇总": "Zusammenfassen", "批量汇总表（": "Batch-Übersicht (", "个文件）": "Datei(en))", "项 ·": "Einträge ·", "仅转换": "nur Konvertieren", "首层总面积：": "Gesamtfläche der ersten Schicht:", "模型": "Modell", "薄膜占比：": "Folianteil:", "（模型面积极小，占比无参考意义）": "(Modellfläche sehr klein; Anteil nicht aussagekräftig)", "（相当于模型面积的 +": "(entspricht +", "）": ")", "薄膜耗材：": "Folienmaterial:", "g（按膜厚": "g (bei Folienstärke", "mm，": "mm, ", "覆膜总尺寸：": "Gesamt-Folienabmessung:", "尺寸：": "Größe:", "表面积：": "Oberfläche:", "体积：": "Volumen:", "预估耗材：": "Geschätztes Material:", "水密性：": "Wasserdichtigkeit:", "⚙ 此文件使用自定义参数（预览按该文件参数渲染）": "⚙ Diese Datei verwendet benutzerdefinierte Parameter (Vorschau entsprechend gerendert)", "⚠ 模型投影面积极小（": "⚠ Modellprojektionsfläche sehr klein (", "mm²），模型单位可能不是 mm：外扩等参数为绝对毫米值，相对此模型过大，建议缩放模型后再处理": "mm²) — die Modelleinheit ist mögl. nicht mm: Parameter wie Versatz sind absolute Millimeter, zu groß für dieses Modell; skalieren Sie zuerst das Modell", "水密性：✓ = 网格封闭可正常打印；参数来源\"自定义\" = 该文件使用覆盖批处理的单独参数。": "Wasserdicht ✓ = geschlossenes Mesh, druckbar; Quelle \"Benutzerdefiniert\" = diese Datei verwendet eigene Parameter statt der Batch-Einstellungen.", "切片": "Schicht", "膜顶": "Folienoberkante", "平台": "Bett", "（模型 ": "(Modell ", "薄膜 ": "Folie ", "%（模型面积极小，占比无参考意义）": "% (Modellfläche winzig; Anteil nicht aussagekräftig)", "%）": "%)", "g（按膜厚 ": "g (bei Folienstärke ", "耗材预估（g) = 体积（cm³) × 当前耗材密度（": "Geschätztes Material (g) = Volumen (cm³) × aktuelle Dichte (", "，仅计算模型实体本身、不含附着膜；": ", nur Modellkörper, ohne Adhäsionsfolie;", "沿边缘外扩": "Randabstand", "布尔并集": "Boolesche Vereinigung", "输出格式": "Ausgabeformat", "跟随批处理": "Batch folgen", "默认朝向": "Standard-Ausrichtung", "恢复批处理参数值": "Batch-Parameter wiederherstellen", "收起": "Einklappen", "移除": "Entfernen", "单独设置该文件参数": "Parameter für diese Datei einzeln einstellen", "勾选要参与处理的文件": "Dateien zur Verarbeitung auswählen", "该文件当前生效参数": "Aktuell wirksame Parameter dieser Datei", "文件大小": "Dateigröße", "从队列移除该文件": "Diese Datei aus der Warteschlange entfernen", "拖动调整最多同时显示的文件数": "Ziehen, um max. Anzahl gezeigter Dateien anzupassen", "放大查看首层预览二维图": "Erste-Schicht-2D-Vorschau vergrößern", "耗材材质（影响重量预估）": "Material (beeinflusst Gewichtsabschätzung)", "薄膜厚度": "Foliendicke", "点击勾选/取消该图层显示": "Klicken, um diese Ebene ein-/auszublenden", "覆膜区域：含被填充的孔": "Folienbereich: inkl. gefüllter Löcher", "保留未覆膜的孔": "Nicht mit Folie abgedeckte Löcher", "将当前首层截面预览渲染导出为 PNG 图片（含标高刻度）": "Aktuelle Erste-Schicht-Schnittvorschau als PNG exportieren (inkl. Kotenlinie)", "将当前膜轮廓导出为 DXF 二维工程图（外轮廓/内孔分层）": "Aktuelle Folienkontur als DXF-2D-Zeichnung exportieren (Außenkontur/Innerlöcher getrennt)", "搜索文件名，回车跳转…": "Dateinamen suchen, Enter zum Springen…", "输入输出目录，如 D:\\输出": "Ausgabeordner, z. B. D:\\Ausgabe", "留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接": "Leer = name_filled.ext; oder Chip-Bildner rechts nutzen", "留空 = 用左侧批处理目录": "Leer = Batch-Ausgabeordner links verwenden", "宽": "Breite", "深": "Tiefe", "| 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| Lokaler Dienst nicht erreichbar: Das Dienstfenster wurde möglicherweise geschlossen — doppelklicken Sie erneut auf run.bat und aktualisieren Sie diese Seite", "%（相当于模型面积的 +": "%(entspricht +", "拼名称": "Name bilden", "耗材预估(g) = 体积(cm³) × 当前耗材密度（": "Geschätztes Material (g) = Volumen (cm³) × aktuelle Materialdichte (", "跳过小孔 &lt;": "Kleinere Löcher überspringen &lt;", "跳过大孔 &gt;": "Größere Löcher überspringen &gt;", "打印平台宽度，留空不检查": "Plattformbreite in mm; leer lassen, um die Prüfung zu überspringen", "打印平台深度，留空不检查": "Plattformhöhe in mm; leer lassen, um die Prüfung zu überspringen", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX": "Unterdstützte Formate: STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX", "支持格式：STL": "Unterdstützte Formate: STL"}, "ja": {"FirstCoat — 首层附着膜生成器": "FirstCoat — 第一層接着フィルム生成ツール", "v1.9.0 — 首层附着膜生成器": "v1.9.0 — 第一層接着フィルム生成ツール", "⚙ 记忆&配置": "⚙ 設定", "📋 日志": "📋 ログ", "记忆模式（自动保存设置）": "メモリモード（設定を自動保存）", "完成后打开目录": "完了後にフォルダーを開く", "启用预览图 PNG 导出": "プレビュー PNG エクスポートを有効化", "启用膜轮廓 DXF 导出": "フィルム輪郭 DXF エクスポートを有効化", "导出配置...": "設定をエクスポート...", "导入配置...": "設定をインポート...", "导出": "エクスポート", "清空": "クリア", "文件": "ファイル", "拖入文件到此处，或点击选择": "ファイルをここにドラッグ、またはクリックして選択", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS": "対応形式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS", "全选": "すべて選択", "下一个 ▾": "次へ ▾", "上一个 ▴": "前へ ▴", "收起 ▲": "折りたたむ ▲", "展开全部 ▼": "すべて展開 ▼", "批处理参数": "バッチ設定", "朝向": "向き", "不设置（保持各文件当前朝向）": "未設定（各ファイルの現在の向きを保持）", "原始朝向": "元の向き", "翻转180°": "180°反転", "绕X 90°": "X軸90°回転", "绕X -90°": "X軸-90°回転", "绕Y 90°": "Y軸90°回転", "绕Y -90°": "Y軸-90°回転", "生成附着膜": "接着フィルムを生成", "取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜": "オフにすると書式変換のみ（向き回転と組み合わせ可）；接着フィルムは生成されません", "薄膜参数": "フィルム設定", "厚度(mm)": "厚さ(mm)", "外扩(mm)": "外側オフセット(mm)", "轮廓模式": "輪郭モード", "凸包全覆盖": "凸包全覆盖", "沿边缘等距外扩": "辺に沿った等距離オフセット", "填充孔洞": "穴を填充", "布尔并集(单Body)": "ブール合体(単一Body)", "跳过小孔 <": "小さい穴をスキップ <", "跳过大孔 >": "大きい穴をスキップ >", "输出目录": "出力フォルダー", "浏览...": "参照...", "文件名格式": "ファイル名形式", "🧩 拼名称": "🧩 名前をつなぐ", "点下面的词块往右拼，拼成你想要的文件名格式：": "下の詞ブロックをクリックして右に並べ、 원하는 ファイル名形式を組み立て：", "名称": "名称", "参数": "パラメータ", "符号": "記号", "撤销": "元に戻す", "格式": "形式", "平台(mm)": "平台(mm)", "留空不检查": "空欄で確認スキップ", "应用到勾选文件": "選択ファイルに適用", "首层预览": "第一層プレビュー", "尼龙 PA · 1.14 g/cm³": "ナイロン PA · 1.14 g/cm³", "自定义耗材…": "カスタム耗材…", "选择文件后自动显示": "ファイル選択後に自動表示", "正在计算投影截面，请稍候...": "投影断面を計算中、お待ちください...", "⛶ 展开": "⛶ 展開", "模型投影": "モデル投影", "薄膜": "フィルム", "底层截面": "接触フットプリント", "孔洞": "穴", "标高刻度：平台": "標高刻度：プラットフォーム", "｜ 切片 z=": "| スライス z=", "mm ｜ 膜顶 z=": "mm ｜ フィルム頂 z=", "🖼 导出预览图 PNG": "🖼 プレビュー PNG をエクスポート", "📐 导出膜轮廓 DXF": "📐 フィルム輪郭 DXF をエクスポート", "🚀 开始生成": "🚀 生成を開始", "导出预览": "エクスポートプレビュー", "下载": "ダウンロード", "关闭": "閉じる", "选择输出目录": "出力フォルダーを選択", "上级": "上一級", "此电脑": "このPC", "刷新": "再読み込み", "新建文件夹": "新しいフォルダー", "双击进入 · 回车选定": "ダブルクリックで開く · Enter で決定", "路径": "パス", "使用系统对话框…": "システムダイアログを使用…", "取消": "キャンセル", "选择此文件夹": "このフォルダーを選択", "复位": "リセット", "✕ 关闭": "✕ 閉じる", "滚轮缩放 · 按住拖拽平移": "ホイールでズーム · ドラッグでパン", "不支持的格式:": "未対応の形式:", "文件超过 2 GiB 上限，未上传:": "ファイルが 2 GiB 上限を超えているためアップロードできません:", "上传失败:": "アップロード失敗:", "上传错误:": "アップロードエラー:", "｜ 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| ローカルサービスに接続できません：サービスウィンドウが閉じた可能性があります — run.bat を再度ダブルクリックしてからこのページを再読み込み", "请先勾选要应用的文件": "先に適用対象ファイルをチェックしてください", "（含朝向）": "(向きを含む)", "请输入文件名关键字": "ファイル名キーワードを入力してください", "没有匹配的文件": "一致するファイルがありません", "填充孔": "穴填充", "不填充": "穴非填充", "凸包": "凸包", "边缘": "辺", "· 仅转换": "· 変換のみ", "已就绪": "準備完了", "超过 2 GiB 上限，未上传": "2 GiB 超過で未アップロード", "未就绪（上传中）": "未準備（アップロード中）", "计算中...": "計算中...", "请求失败": "リクエスト失敗", "：本地服务可能未运行，请重新双击 run.bat 后刷新": ": ローカルサービスが動いていない可能性があります — run.bat を再実行して再読み込み", "请先选择文件": "先にファイルを選択してください", "导出失败": "エクスポート失敗", "已导出": "エクスポート済み", "导出请求失败:": "エクスポート要求失敗:", "正在渲染预览图 PNG…": "プレビュー PNG を描画中…", "正在导出膜轮廓 DXF…": "フィルム輪郭 DXF をエクスポート中…", "预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情": "プレビューデータ欠落：モデルの読み込みに失敗（関連ファイル欠落または形式破損の可能性）— 詳細を確認", "请先生成首层预览": "先に第一層プレビューを生成してください", "加载中...": "読み込み中...", "✓ 是": "✓ はい", "✗ 否": "✗ いいえ", "设置加载失败，使用界面默认值": "設定の読み込みに失敗し、UI の既定値を使用します", "原名称": "元の名称", "原文件名": "元のファイル名", "扩展名": "拡張子", "大写扩展名": "大文字拡張子", "厚度": "厚さ", "外扩": "オフセット", "轮廓(凸包/沿边)": "輪郭(凸包/沿辺)", "孔洞(填/不填)": "穴(填/非填)", "下划线": "アンダースコア", "短横线": "ハイフン", "点": "ドット", "留空 = 原名_filled.": "空欄 = 原名_filled.", "沿边": "沿辺", "填孔": "填穴", "不填孔": "穴非填充", "并集": "合体", "非并集": "非合体", "膜": "膜", "转换": "変換", "预览：": "プレビュー：", "请先勾选要处理的文件": "先に処理対象ファイルをチェックしてください", "请指定输出目录": "出力フォルダーを指定してください", "无法提交任务:": "タスクを提出できません:", "错误:": "エラー:", "开始生成": "生成を開始", "配置已导入": "設定をインポートしました", "导入失败:": "インポート失敗:", "请输入输出目录路径：": "出力フォルダーのパスを入力：", "快速访问": "クイックアクセス", "总": "計", "无法读取目录": "フォルダーを読み取れません", "目录读取失败：": "フォルダー読み取り失敗：", "已在最高层级（此电脑）": "既に最上位（このPC）", "新文件夹名称：": "新しいフォルダー名：", "创建失败": "作成失敗", "创建失败：": "作成失敗：", "请输入或选择目录": "フォルダーを入力または選択", "（无子文件夹，可直接输入路径或新建）": "(サブフォルダーなし — パスを入力または新規作成)", "警告": "警告", "没有可下载的内容": "ダウンロード可能な内容がありません", "日志为空": "ログが空です", "日志导出预览": "ログエクスポートプレビュー", "请先上传文件": "先にファイル进行アップロードしてください", "是": "はい", "否": "いいえ", "自定义": "カスタム", "全局": "全体", "文件名": "ファイル名", "尺寸 (mm)": "寸法 (mm)", "体积 (cm³)": "体積 (cm³)", "耗材预估 (g)": "耗材見積 (g)", "水密性": "水密性", "参数来源": "パラメータ出典", "已上传": "アップロード済み", "个文件": "個ファイル", "已对": "適用", "个文件应用朝向": "個ファイルに向き適用", "个文件应用批处理参数": "個ファイルにバッチ設定適用", "匹配": "一致", "批量处理": "バッチ処理", "正在汇总": "集計中", "批量汇总表（": "バッチ集計表（", "个文件）": "個ファイル）", "项 ·": "項目 ·", "仅转换": "変換のみ", "首层总面积：": "第一層総面積：", "模型": "モデル", "薄膜占比：": "フィルム占比：", "（模型面积极小，占比无参考意义）": "（モデル面積が極小のため占比には参考意義なし）", "（相当于模型面积的 +": "（モデル面積の +", "）": "）", "薄膜耗材：": "フィルム耗材：", "g（按膜厚": "g（膜厚", "mm，": "mm、", "覆膜总尺寸：": "覆膜総尺寸：", "尺寸：": "寸法：", "表面积：": "表面積：", "体积：": "体積：", "预估耗材：": "耗材見積：", "水密性：": "水密性：", "⚙ 此文件使用自定义参数（预览按该文件参数渲染）": "⚙ このファイルはカスタムパラメータを使用（プレビューは当該パラメータで描画）", "⚠ 模型投影面积极小（": "⚠ モデル投影面積が極小（", "mm²），模型单位可能不是 mm：外扩等参数为绝对毫米值，相对此模型过大，建议缩放模型后再处理": "mm²) — モデルの単位が mm でない可能性があります：オフセット等のパラメータは絶対ミリメートル値で、このモデルに対して大きすぎます。先にモデルをスケールしてください", "水密性：✓ = 网格封闭可正常打印；参数来源\"自定义\" = 该文件使用覆盖批处理的单独参数。": "水密性 ✓ = メッシュが閉じており通常通り印刷可能；パラメータ出典\"カスタム\" = このファイルはバッチ設定を上書きする個別パラメータを使用。", "切片": "スライス", "膜顶": "フィルム頂", "平台": "プラットフォーム", "（模型 ": "（モデル ", "薄膜 ": "フィルム ", "%（模型面积极小，占比无参考意义）": "%（モデル面積が極小のため占比無意味）", "%）": "%）", "g（按膜厚 ": "g（膜厚 ", "耗材预估（g) = 体积（cm³) × 当前耗材密度（": "耗材預估（g) = 体積（cm³) × 現在の耗材密度（", "，仅计算模型实体本身、不含附着膜；": ", モデル实体のみ、接着フィルム不含；", "沿边缘外扩": "辺に沿ってオフセット", "布尔并集": "ブール合体", "输出格式": "出力形式", "跟随批处理": "バッチに従う", "默认朝向": "既定の向き", "恢复批处理参数值": "バッチパラメータ値を復元", "收起": "折りたたむ", "移除": "削除", "单独设置该文件参数": "このファイルのパラメータを個別設定", "勾选要参与处理的文件": "処理対象ファイルをチェック", "该文件当前生效参数": "このファイルの有効パラメータ", "文件大小": "ファイルサイズ", "从队列移除该文件": "このファイルをキューから削除", "拖动调整最多同时显示的文件数": "ドラッグで同時に表示する最大ファイル数を調整", "放大查看首层预览二维图": "第一層プレビュー2D図を拡大表示", "耗材材质（影响重量预估）": "耗材材質（重量見積に影響）", "薄膜厚度": "フィルム厚さ", "点击勾选/取消该图层显示": "クリックでこの層の表示切替", "覆膜区域：含被填充的孔": "覆膜領域：填充された穴を含む", "保留未覆膜的孔": "覆膜されない穴を保持", "将当前首层截面预览渲染导出为 PNG 图片（含标高刻度）": "現在の第一層断面プレビューを PNG に描画エクスポート（標高刻度含む）", "将当前膜轮廓导出为 DXF 二维工程图（外轮廓/内孔分层）": "現在のフィルム輪郭を DXF 2D 図面にエクスポート（外輪郭/内孔を別レイヤー）", "搜索文件名，回车跳转…": "ファイル名を検索、Enter で移動…", "输入输出目录，如 D:\\输出": "出力フォルダーを入力、例 D:\\出力", "留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接": "空欄 = 原名_filled.拡張子；または右のボタンでパズル式拼接", "留空 = 用左侧批处理目录": "空欄 = 左側のバッチ出力フォルダーを使用", "宽": "幅", "深": "深さ", "| 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| ローカルサービスに接続できません：サービスウィンドウが閉じた可能性があります——run.bat を再実行してこのページを再読み込みしてください", "%（相当于模型面积的 +": "%（モデル面積の +", "拼名称": "名前を組み立てる", "耗材预估(g) = 体积(cm³) × 当前耗材密度（": "推定耗材(g) = 体積(cm³) × 現在の耗材密度（", "跳过小孔 &lt;": "小さい穴をスキップ &lt;", "跳过大孔 &gt;": "大きい穴をスキップ &gt;", "打印平台宽度，留空不检查": "プラットフォーム幅(mm); 空欄でチェックをスキップ", "打印平台深度，留空不检查": "プラットフォーム奥行き(mm); 空欄でチェックをスキップ", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX": "対応形式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX", "支持格式：STL": "対応形式：STL"}, "ko": {"FirstCoat — 首层附着膜生成器": "FirstCoat — 1층 접착 필름 생성기", "v1.9.0 — 首层附着膜生成器": "v1.9.0 — 1층 접착 필름 생성기", "⚙ 记忆&配置": "⚙ 설정", "📋 日志": "📋 로그", "记忆模式（自动保存设置）": "메모리 모드(설정 자동 저장)", "完成后打开目录": "완료 후 폴더 열기", "启用预览图 PNG 导出": "프리뷰 PNG 내보내기 사용", "启用膜轮廓 DXF 导出": "필름 윤곽 DXF 내보내기 사용", "导出配置...": "설정 내보내기...", "导入配置...": "설정 가져오기...", "导出": "내보내기", "清空": "지우기", "文件": "파일", "拖入文件到此处，或点击选择": "파일을 여기에 드롭하거나 클릭하여 선택", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS": "지원 형식: STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX / STEP / STP / IGES / IGS", "全选": "모두 선택", "下一个 ▾": "다음 ▾", "上一个 ▴": "이전 ▴", "收起 ▲": "접기 ▲", "展开全部 ▼": "모두 펼치기 ▼", "批处理参数": "일괄 설정", "朝向": "방향", "不设置（保持各文件当前朝向）": "설정 안 함(각 파일의 현재 방향 유지)", "原始朝向": "원본 방향", "翻转180°": "180° 뒤집기", "绕X 90°": "X축 90°", "绕X -90°": "X축 -90°", "绕Y 90°": "Y축 90°", "绕Y -90°": "Y축 -90°", "生成附着膜": "접착 필름 생성", "取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜": "해제하면 형식 변환만 수행(방향 회전과 조합 가능); 접착 필름 생성 안 함", "薄膜参数": "필름 설정", "厚度(mm)": "두께(mm)", "外扩(mm)": "외곽 확장(mm)", "轮廓模式": "윤곽 모드", "凸包全覆盖": "볼록껍질 전체 커버", "沿边缘等距外扩": "가장자리 등거리 외곽", "填充孔洞": "홀 채우기", "布尔并集(单Body)": "불리언 합집합(단일 Body)", "跳过小孔 <": "작은 홀 스킵 <", "跳过大孔 >": "큰 홀 스킵 >", "输出目录": "출력 폴더", "浏览...": "탐색...", "文件名格式": "파일명 형식", "🧩 拼名称": "🧩 이름 만들기", "点下面的词块往右拼，拼成你想要的文件名格式：": "아래 단어 블록을 클릭해 원하는 파일명 형식을 짜세요:", "名称": "이름", "参数": "파라미터", "符号": "기호", "撤销": "실행 취소", "格式": "형식", "平台(mm)": "플랫폼(mm)", "留空不检查": "비워두면 확인 생략", "应用到勾选文件": "선택 파일에 적용", "首层预览": "1층 프리뷰", "尼龙 PA · 1.14 g/cm³": "나일론 PA · 1.14 g/cm³", "自定义耗材…": "사용자 지정 소재…", "选择文件后自动显示": "파일 선택 후 자동 표시", "正在计算投影截面，请稍候...": "투영 단면을 계산 중입니다...", "⛶ 展开": "⛶ 펼치기", "模型投影": "모델 투영", "薄膜": "필름", "底层截面": "접촉 면적", "孔洞": "홀", "标高刻度：平台": "고도 눈금: 베드", "｜ 切片 z=": "| 슬라이스 z=", "mm ｜ 膜顶 z=": "mm ｜ 필름 상단 z=", "🖼 导出预览图 PNG": "🖼 프리뷰 PNG 내보내기", "📐 导出膜轮廓 DXF": "📐 필름 윤곽 DXF 내보내기", "🚀 开始生成": "🚀 생성 시작", "导出预览": "내보내기 미리보기", "下载": "다운로드", "关闭": "닫기", "选择输出目录": "출력 폴더 선택", "上级": "상위", "此电脑": "이 컴퓨터", "刷新": "새로고침", "新建文件夹": "새 폴더", "双击进入 · 回车选定": "더블클릭으로 진입 · Enter로 선택", "路径": "경로", "使用系统对话框…": "시스템 대화상자 사용…", "取消": "취소", "选择此文件夹": "이 폴더 선택", "复位": "초기화", "✕ 关闭": "✕ 닫기", "滚轮缩放 · 按住拖拽平移": "휠로 줌 · 드래그로平移", "不支持的格式:": "지원하지 않는 형식:", "文件超过 2 GiB 上限，未上传:": "파일이 2 GiB 한도를 초과하여 업로드되지 않음:", "上传失败:": "업로드 실패:", "上传错误:": "업로드 오류:", "｜ 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| 로컬 서비스에 연결할 수 없습니다: 서비스 창이 닫혔을 수 있음 — run.bat을 다시 더블클릭한 후 이 페이지를 새로고침", "请先勾选要应用的文件": "적용할 파일을 먼저 선택하세요", "（含朝向）": "(방향 포함)", "请输入文件名关键字": "파일명 키워드를 입력하세요", "没有匹配的文件": "일치하는 파일이 없습니다", "填充孔": "홀 채움", "不填充": "홀 비채움", "凸包": "볼록껍질", "边缘": "가장자리", "· 仅转换": "· 변환만", "已就绪": "준비됨", "超过 2 GiB 上限，未上传": "2 GiB 초과, 업로드 안 됨", "未就绪（上传中）": "준비 안 됨(업로드 중)", "计算中...": "계산 중...", "请求失败": "요청 실패", "：本地服务可能未运行，请重新双击 run.bat 后刷新": ": 로컬 서비스가 실행되지 않을 수 있음 — run.bat을 다시 실행하고 새로고침", "请先选择文件": "먼저 파일을 선택하세요", "导出失败": "내보내기 실패", "已导出": "내보냄", "导出请求失败:": "내보내기 요청 실패:", "正在渲染预览图 PNG…": "프리뷰 PNG 렌더링 중…", "正在导出膜轮廓 DXF…": "필름 윤곽 DXF 내보내는 중…", "预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情": "프리뷰 데이터 부족: 모델 로딩 실패(부속 파일 누락 또는 형식 손상 가능) — 세부 정보 보기", "请先生成首层预览": "먼저 1층 프리뷰를 생성하세요", "加载中...": "로딩 중...", "✓ 是": "✓ 예", "✗ 否": "✗ 아니요", "设置加载失败，使用界面默认值": "설정 로드 실패, UI 기본값 사용", "原名称": "원본 이름", "原文件名": "원본 파일명", "扩展名": "확장자", "大写扩展名": "대문자 확장자", "厚度": "두께", "外扩": "외곽", "轮廓(凸包/沿边)": "윤곽(볼록/가장자리)", "孔洞(填/不填)": "홀(채움/비움)", "下划线": "언더스코어", "短横线": "하이픈", "点": "점", "留空 = 原名_filled.": "비워두면 = 原名_filled.", "沿边": "가장자리", "填孔": "채움", "不填孔": "비채움", "并集": "합집합", "非并集": "비합집합", "膜": "필름", "转换": "변환", "预览：": "미리보기:", "请先勾选要处理的文件": "처리할 파일을 먼저 선택하세요", "请指定输出目录": "출력 폴더를 지정하세요", "无法提交任务:": "작업을 제출할 수 없습니다:", "错误:": "오류:", "开始生成": "생성 시작", "配置已导入": "설정을 가져왔습니다", "导入失败:": "가져오기 실패:", "请输入输出目录路径：": "출력 폴더 경로를 입력하세요:", "快速访问": "빠른 접근", "总": "합계", "无法读取目录": "폴더를 읽을 수 없음", "目录读取失败：": "폴더 읽기 실패:", "已在最高层级（此电脑）": "최상위 레벨(이 컴퓨터)에 있음", "新文件夹名称：": "새 폴더 이름:", "创建失败": "생성 실패", "创建失败：": "생성 실패:", "请输入或选择目录": "폴더를 입력하거나 선택", "（无子文件夹，可直接输入路径或新建）": "(하위 폴더 없음 — 경로를 입력하거나 새로 만들기)", "警告": "경고", "没有可下载的内容": "다운로드할 내용이 없음", "日志为空": "로그가 비어 있음", "日志导出预览": "로그 내보내기 미리보기", "请先上传文件": "먼저 파일을 업로드하세요", "是": "예", "否": "아니요", "自定义": "사용자 지정", "全局": "전체", "文件名": "파일명", "尺寸 (mm)": "크기 (mm)", "体积 (cm³)": "부피 (cm³)", "耗材预估 (g)": "소모품 추정 (g)", "水密性": "기밀성", "参数来源": "파라미터 출처", "已上传": "업로드됨", "个文件": "개 파일", "已对": "적용됨", "个文件应用朝向": "개 파일에 방향 적용", "个文件应用批处理参数": "개 파일에 일괄 설정 적용", "匹配": "일치", "批量处理": "일괄 처리", "正在汇总": "집계 중", "批量汇总表（": "일괄汇总表(", "个文件）": "개 파일)", "项 ·": "항목 ·", "仅转换": "변환만", "首层总面积：": "1층 총 면적:", "模型": "모델", "薄膜占比：": "필름 비중:", "（模型面积极小，占比无参考意义）": "(모델 면적이 너무 작아 비중이 무의미)", "（相当于模型面积的 +": "(모델 면적의 +", "）": ")", "薄膜耗材：": "필름 소모품:", "g（按膜厚": "g(필름 두께", "mm，": "mm,", "覆膜总尺寸：": "필름 전체 크기:", "尺寸：": "크기:", "表面积：": "표면적:", "体积：": "부피:", "预估耗材：": "소모품 추정:", "水密性：": "기밀성:", "⚙ 此文件使用自定义参数（预览按该文件参数渲染）": "⚙ 이 파일은 사용자 지정 파라미터 사용(미리보기는 해당 파라미터로 렌더링)", "⚠ 模型投影面积极小（": "⚠ 모델 투영 면적이 극소(", "mm²），模型单位可能不是 mm：外扩等参数为绝对毫米值，相对此模型过大，建议缩放模型后再处理": "mm²) — 모델 단위가 mm이 아닐 수 있음: 외곽 등 파라미터는 절대 밀리미터 값으로 이 모델에 비해 너무 큼. 먼저 모델을 축소하세요", "水密性：✓ = 网格封闭可正常打印；参数来源\"自定义\" = 该文件使用覆盖批处理的单独参数。": "기밀성 ✓ = 메시가 밀폐되어 정상 출력 가능; 파라미터 출처 \"사용자 지정\" = 해당 파일이 일괄 처리를 덮어쓰는 별도 파라미터 사용.", "切片": "슬라이스", "膜顶": "필름 상단", "平台": "베드", "（模型 ": "(모델 ", "薄膜 ": "필름 ", "%（模型面积极小，占比无参考意义）": "%(모델 면적 극소, 비중 무의미)", "%）": "%)", "g（按膜厚 ": "g(필름 두께 ", "耗材预估（g) = 体积（cm³) × 当前耗材密度（": "소모품 추정(g) = 부피(cm³) × 현재 소재 밀도(", "，仅计算模型实体本身、不含附着膜；": ", 모델 고체만, 접착 필름 제외;", "沿边缘外扩": "가장자리 외곽", "布尔并集": "불리언 합집합", "输出格式": "출력 형식", "跟随批处理": "일괄 처리 따르기", "默认朝向": "기본 방향", "恢复批处理参数值": "일괄 처리 파라미터 값 복원", "收起": "접기", "移除": "제거", "单独设置该文件参数": "해당 파일 파라미터 개별 설정", "勾选要参与处理的文件": "처리할 파일 선택", "该文件当前生效参数": "해당 파일 현재 적용 파라미터", "文件大小": "파일 크기", "从队列移除该文件": "큐에서 해당 파일 제거", "拖动调整最多同时显示的文件数": "드래그하여 동시 표시 최대 파일 수 조정", "放大查看首层预览二维图": "1층 프리뷰 2D도 확대 보기", "耗材材质（影响重量预估）": "소재(중량预估에 영향)", "薄膜厚度": "필름 두께", "点击勾选/取消该图层显示": "클릭하여 해당 레이어 표시 켜기/끄기", "覆膜区域：含被填充的孔": "覆膜 영역: 채워진 홀 포함", "保留未覆膜的孔": "覆膜되지 않은 홀 유지", "将当前首层截面预览渲染导出为 PNG 图片（含标高刻度）": "현재 1층 단면 프리뷰를 PNG로 렌더링 내보내기(고도 눈금 포함)", "将当前膜轮廓导出为 DXF 二维工程图（外轮廓/内孔分层）": "현재 필름 윤곽을 DXF 2D 도면으로 내보내기(외곽/내홀 레이어 분리)", "搜索文件名，回车跳转…": "파일명 검색, Enter로 이동…", "输入输出目录，如 D:\\输出": "출력 폴더 입력, 예: D:\\출력", "留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接": "비워두면 = 原名_filled.확장자; 또는 오른쪽 버튼으로 블록 결합", "留空 = 用左侧批处理目录": "비워두면 = 왼쪽 일괄 처리 폴더 사용", "宽": "너비", "深": "깊이", "| 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页": "| 로컬 서비스에 연결할 수 없음: 서비스 창이 닫혔을 수 있음 — run.bat을 다시 더블클릭한 후 이 페이지를 새로고침하세요", "%（相当于模型面积的 +": "%(모델 면적의 +", "拼名称": "이름 조합", "耗材预估(g) = 体积(cm³) × 当前耗材密度（": "예상 소재(g) = 부피(cm³) × 현재 소재 밀도(", "跳过小孔 &lt;": "작은 홀 스킵 &lt;", "跳过大孔 &gt;": "큰 홀 스킵 &gt;", "打印平台宽度，留空不检查": "플랫폼 너비(mm); 비워두면 검사 스킵", "打印平台深度，留空不检查": "플랫폼 깊이(mm); 비워두면 검사 스킵", "支持格式：STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX": "지원 형식: STL / 3MF / OBJ / PLY / GLTF / GLB / DAE / OFF / BINVOX", "支持格式：STL": "지원 형식: STL"}};
+var CUR = "zh";
+try { var sv = localStorage.getItem("ff_ui_lang"); if (sv && (sv === "zh" || Object.prototype.hasOwnProperty.call(D, sv))) CUR = sv; } catch(e){}
+window.I18N_CUR = CUR;
+window.t = function(k){ var d = D[CUR]; return (d && Object.prototype.hasOwnProperty.call(d, k)) ? d[k] : k; };
+window.i18nApply = function(){
+  try {
+    document.querySelectorAll("[data-i18n]").forEach(function(el){ el.textContent = window.t(el.getAttribute("data-i18n")); });
+    document.querySelectorAll("[data-i18n-ph]").forEach(function(el){ el.setAttribute("placeholder", window.t(el.getAttribute("data-i18n-ph"))); });
+    document.querySelectorAll("[data-i18n-tt]").forEach(function(el){ el.setAttribute("title", window.t(el.getAttribute("data-i18n-tt"))); });
+    document.title = window.t("FirstCoat — 首层附着膜生成器");
+    var sel = document.getElementById('lang_sel'); if (sel) sel.value = CUR;
+    if (typeof renderFileList === "function") renderFileList();
+    if (typeof fileQueue !== "undefined" && typeof selectedFileIdx !== "undefined" && selectedFileIdx >= 0
+        && fileQueue[selectedFileIdx] && typeof displayModelInfo === "function")
+        displayModelInfo(fileQueue[selectedFileIdx].info);
+    if (typeof _lastPreview !== "undefined" && _lastPreview && typeof renderPreviewSVG === "function")
+        renderPreviewSVG(_lastPreview.section, _lastPreview.film_area, _lastPreview.bed_warning,
+                         _lastPreview.film_bounds, _lastPreview.model_area, _lastPreview.layer, _lastPreview.thickness);
+    if (typeof fileQueue !== "undefined" && typeof selectedFileIdx !== "undefined" && selectedFileIdx >= 0
+        && fileQueue[selectedFileIdx] && typeof updateParamHint === "function")
+        updateParamHint(fileQueue[selectedFileIdx]);
+    if (typeof _openParamIdx !== "undefined" && _openParamIdx >= 0 &&
+        document.getElementById("open_param_panel") && typeof toggleParamPanel === "function") {
+      var i = _openParamIdx; closeParamPanel(); _openParamIdx = -1; toggleParamPanel(i);
+    }
+  } catch(e){}
+};
+window.i18nSet = function(c){ CUR = (c === "zh" || Object.prototype.hasOwnProperty.call(D, c)) ? c : "zh";
+  window.I18N_CUR = CUR; try { localStorage.setItem("ff_ui_lang", CUR); } catch(e){} window.i18nApply(); };
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", window.i18nApply);
+else window.i18nApply();
+})();
+</script>
 
 <script>
 // 全局错误捕获：显示在页面上方便调试
@@ -1501,7 +1549,7 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 document.getElementById('add_film').onchange = function() {
     const on = this.checked;
     document.getElementById('film_params').style.display = on ? '' : 'none';
-    document.getElementById('film_hint').textContent = on ? '' : '取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜';
+    document.getElementById('film_hint').textContent = on ? '' : t('取消勾选后仅做格式转换（可配合朝向旋转使用），不生成附着膜');
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -1552,7 +1600,7 @@ function addFiles(files) {
     files.forEach(f => {
         const ext = '.' + f.name.split('.').pop().toLowerCase();
         if (!VALID_EXTS.includes(ext)) {
-            toast('不支持的格式: ' + f.name, 'err');
+            toast(t('不支持的格式:') + ' ' + f.name, 'err');
             return;
         }
         fileQueue.push({ file: f, serverPath: null, name: f.name, size: f.size, orientation: '' });
@@ -1582,7 +1630,7 @@ async function uploadPending() {
         const f = fileQueue[i];
         if (f.serverPath) continue;
         if (f.file.size > MAX_UPLOAD_BYTES) {
-            if (!f.tooLarge) { f.tooLarge = true; toast('文件超过 2 GiB 上限，未上传: ' + f.name, 'err'); }
+            if (!f.tooLarge) { f.tooLarge = true; toast(t('文件超过 2 GiB 上限，未上传:') + ' ' + f.name, 'err'); }
             continue;
         }
         try {
@@ -1592,17 +1640,17 @@ async function uploadPending() {
                 body: f.file
             });
             const d = await r.json();
-            if (d.error) { toast('上传失败: ' + d.error, 'err'); continue; }
+            if (d.error) { toast(t('上传失败:') + ' ' + d.error, 'err'); continue; }
             f.serverPath = d.path;
             uploaded++;
             // 上传后立即预取模型信息（缓存，点击时秒显）
             fetchModelInfo(f);
             if (i === 0) selectFile(0);
         } catch (e) {
-            toast('上传错误: ' + e.message + netHint(e), 'err');
+            toast(t('上传错误:') + ' ' + e.message + netHint(e), 'err');
         }
     }
-    if (uploaded) toast(`已上传 ${uploaded} 个文件`, 'ok');
+    if (uploaded) toast(`${t('已上传')} ${uploaded} ${t('个文件')}`, 'ok');
     renderFileList();
 }
 
@@ -1622,7 +1670,7 @@ async function fetchModelInfo(f) {
 
 function netHint(e){
     if (e && (e.name === 'TypeError' || /fetch|NetworkError|network/i.test(e.message || '')))
-        return ' | 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页';
+        return t('| 无法连接本地服务：服务窗口可能已关闭——重新双击 run.bat 后刷新本页');
     return '';
 }
 
@@ -1639,7 +1687,7 @@ function toggleFileList() {
     // 折叠/展开时按钮都保持可见（修复：折叠后按钮消失无法再展开）
     document.getElementById('collapse_bar2').style.display = (fileQueue.length > 0) ? '' : 'none';
     // 按钮文字和颜色同步
-    const txt = collapsed ? '展开全部 ▼' : '收起 ▲';
+    const txt = collapsed ? t('展开全部 ▼') : t('收起 ▲');
     const btn1 = document.getElementById('collapse_btn1');
     btn1.textContent = txt;
     // 折叠状态：展开按钮标黄色
@@ -1670,7 +1718,7 @@ function applyBatchOrient() {
         }
     });
     renderFileList();
-    toast(`已对 ${count} 个文件应用朝向`, 'ok');
+    toast(`${t('已对')} ${count} ${t('个文件应用朝向')}`, 'ok');
 }
 
 // ═══ 单文件/批量参数覆盖 ═══
@@ -1719,7 +1767,7 @@ function effRunCfg(f) {
 function updateParamHint(f) {
     const el = document.getElementById('preview_param_hint');
     if (el) el.innerHTML = (f && f.params)
-        ? '<span style="font-size:12px;color:#58a6ff">⚙ 此文件使用自定义参数（预览按该文件参数渲染）</span>'
+        ? '<span style="font-size:12px;color:#58a6ff">' + t('⚙ 此文件使用自定义参数（预览按该文件参数渲染）') + '</span>'
         : '';
 }
 
@@ -1735,8 +1783,8 @@ function applyBatchParams() {
             count++;
         }
     });
-    if (!count) { toast('请先勾选要应用的文件', 'err'); return; }
-    toast(`已对 ${count} 个文件应用批处理参数` + (orient ? '（含朝向）' : ''), 'ok');
+    if (!count) { toast(t('请先勾选要应用的文件'), 'err'); return; }
+    toast(`${t('已对')} ${count} ${t('个文件应用批处理参数')}` + (orient ? t('（含朝向）') : ''), 'ok');
     renderFileList();
     requestPreview();
 }
@@ -1745,9 +1793,9 @@ function applyBatchParams() {
 let _searchIdx = 0;
 function jumpToFile(dir) {
     const q = document.getElementById('file_search').value.trim().toLowerCase();
-    if (!q) { toast('请输入文件名关键字', 'err'); return; }
+    if (!q) { toast(t('请输入文件名关键字'), 'err'); return; }
     const names = fileQueue.map(f => f.name.toLowerCase());
-    if (!names.some(n => n.includes(q))) { toast('没有匹配的文件', 'err'); return; }
+    if (!names.some(n => n.includes(q))) { toast(t('没有匹配的文件'), 'err'); return; }
     const n = fileQueue.length;
     let idx = _searchIdx;
     const total = names.filter(nn => nn.includes(q)).length;
@@ -1763,7 +1811,7 @@ function jumpToFile(dir) {
                 setTimeout(() => { row.style.borderColor = ''; }, 1200);
             }
             const rank = names.slice(0, idx + 1).filter(nn => nn.includes(q)).length;
-            toast(`匹配 ${rank}/${total}：${fileQueue[idx].name}`, 'ok');
+            toast(`${t('匹配')} ${rank}/${total}：${fileQueue[idx].name}`, 'ok');
             return;
         }
     }
@@ -1798,7 +1846,7 @@ function toggleTopPanel(name) {
 // 行内参数摘要小字：显示该文件实际生效参数
 function paramSummary(f) {
     const c = effRunCfg(f);
-    return `${c.thickness}mm · 外扩${c.outward}mm · ${c.fill_holes ? '填充孔' : '不填充'} · ${c.mode === 'hull' ? '凸包' : '边缘'}${c.add_film ? '' : ' · 仅转换'}`;
+    return `${c.thickness}mm · ${t('外扩')}${c.outward}mm · ${c.fill_holes ? t('填充孔') : t('不填充')} · ${c.mode === 'hull' ? t('凸包') : t('边缘')}${c.add_film ? '' : ' · ' + t('仅转换')}`;
 }
 
 // 单文件参数：行内下拉面板（改参即时生效，预览实时更新）
@@ -1816,46 +1864,46 @@ function toggleParamPanel(idx) {
     div.onclick = function(e) { e.stopPropagation(); };
     div.innerHTML = `
       <div class="row">
-        <label>朝向</label>
+        <label>${t('朝向')}</label>
         <select id="fp_orientation" style="width:auto" onchange="liveFileParam()">
-          <option value="">默认朝向</option>
-          <option value="original">原始朝向</option>
-          <option value="flip_180">翻转180°</option>
-          <option value="rot_x_90">绕X 90°</option>
-          <option value="rot_x_-90">绕X -90°</option>
-          <option value="rot_y_90">绕Y 90°</option>
-          <option value="rot_y_-90">绕Y -90°</option>
+          <option value="">${t('默认朝向')}</option>
+          <option value="original">${t('原始朝向')}</option>
+          <option value="flip_180">${t('翻转180°')}</option>
+          <option value="rot_x_90">${t('绕X 90°')}</option>
+          <option value="rot_x_-90">${t('绕X -90°')}</option>
+          <option value="rot_y_90">${t('绕Y 90°')}</option>
+          <option value="rot_y_-90">${t('绕Y -90°')}</option>
         </select>
       </div>
-      <div class="row"><label class="check"><input type="checkbox" id="fp_add_film" ${c.add_film ? 'checked' : ''} onchange="toggleFpFilm();liveFileParam()">生成附着膜</label></div>
+      <div class="row"><label class="check"><input type="checkbox" id="fp_add_film" ${c.add_film ? 'checked' : ''} onchange="toggleFpFilm();liveFileParam()">${t('生成附着膜')}</label></div>
       <div class="sub-params" id="fp_film_params" style="${c.add_film ? '' : 'display:none'}">
-        <div class="sub-label">薄膜参数</div>
+        <div class="sub-label">${t('薄膜参数')}</div>
         <div class="row">
           <span class="pgroup">
-            <label>厚度</label><input type="number" id="fp_thickness" style="width:64px" step="0.05" min="0.05" max="5" value="${c.thickness}" onchange="liveFileParam()">
+            <label>${t('厚度')}</label><input type="number" id="fp_thickness" style="width:64px" step="0.05" min="0.05" max="5" value="${c.thickness}" onchange="liveFileParam()">
           </span>
           <span class="pgroup">
-            <label>外扩</label><input type="number" id="fp_outward" style="width:64px" step="1" min="0" max="50" value="${c.outward}" onchange="liveFileParam()">
+            <label>${t('外扩')}</label><input type="number" id="fp_outward" style="width:64px" step="1" min="0" max="50" value="${c.outward}" onchange="liveFileParam()">
           </span>
         </div>
         <div class="row radio">
-          <label>轮廓模式</label>
-          <label><input type="radio" name="fp_mode" value="hull" ${c.mode === 'hull' ? 'checked' : ''} onchange="liveFileParam()">凸包全覆盖</label>
-          <label><input type="radio" name="fp_mode" value="edge" ${c.mode === 'edge' ? 'checked' : ''} onchange="liveFileParam()">沿边缘外扩</label>
+          <label>${t('轮廓模式')}</label>
+          <label><input type="radio" name="fp_mode" value="hull" ${c.mode === 'hull' ? 'checked' : ''} onchange="liveFileParam()">${t('凸包全覆盖')}</label>
+          <label><input type="radio" name="fp_mode" value="edge" ${c.mode === 'edge' ? 'checked' : ''} onchange="liveFileParam()">${t('沿边缘外扩')}</label>
         </div>
         <div class="row">
-          <label class="check"><input type="checkbox" id="fp_fill_holes" ${c.fill_holes ? 'checked' : ''} onchange="toggleFpFillHoles();liveFileParam()">填充孔洞</label>
-          <label class="check"><input type="checkbox" id="fp_boolean_union" ${c.boolean_union ? 'checked' : ''} onchange="liveFileParam()">布尔并集</label>
+          <label class="check"><input type="checkbox" id="fp_fill_holes" ${c.fill_holes ? 'checked' : ''} onchange="toggleFpFillHoles();liveFileParam()">${t('填充孔洞')}</label>
+          <label class="check"><input type="checkbox" id="fp_boolean_union" ${c.boolean_union ? 'checked' : ''} onchange="liveFileParam()">${t('布尔并集')}</label>
         </div>
         <div class="sub-params" id="fp_skip_params" style="${c.fill_holes ? '' : 'display:none'}">
           <div class="row">
             <span class="pgroup">
-              <label class="check"><input type="checkbox" id="fp_skip_small_en" ${c.skip_small > 0 ? 'checked' : ''} onchange="liveFileParam()">跳过小孔 &lt;</label>
+              <label class="check"><input type="checkbox" id="fp_skip_small_en" ${c.skip_small > 0 ? 'checked' : ''} onchange="liveFileParam()">${t('跳过小孔 &lt;')}</label>
               <input type="number" id="fp_skip_small" value="${c.skip_small || 2}" step="0.5" min="0" style="width:60px" onchange="liveFileParam()">
               <span style="color:#484f58;font-size:11px">mm²</span>
             </span>
             <span class="pgroup">
-              <label class="check"><input type="checkbox" id="fp_skip_large_en" ${c.skip_large > 0 ? 'checked' : ''} onchange="liveFileParam()">跳过大孔 &gt;</label>
+              <label class="check"><input type="checkbox" id="fp_skip_large_en" ${c.skip_large > 0 ? 'checked' : ''} onchange="liveFileParam()">${t('跳过大孔 &gt;')}</label>
               <input type="number" id="fp_skip_large" value="${c.skip_large || 0}" step="10" min="0" style="width:60px" onchange="liveFileParam()">
               <span style="color:#484f58;font-size:11px">mm²</span>
             </span>
@@ -1863,14 +1911,14 @@ function toggleParamPanel(idx) {
         </div>
       </div>
       <div class="row">
-        <label>输出目录</label>
-        <input type="text" id="fp_outdir" value="${(f.params && f.params.output_dir) || ''}" placeholder="留空 = 用左侧批处理目录" style="flex:1" onchange="liveFileParam()">
-        <button class="btn secondary" onclick="openFolderModal('fp_outdir')">浏览...</button>
+        <label>${t('输出目录')}</label>
+        <input type="text" id="fp_outdir" value="${(f.params && f.params.output_dir) || ''}" placeholder="${t('留空 = 用左侧批处理目录')}" style="flex:1" onchange="liveFileParam()">
+        <button class="btn secondary" onclick="openFolderModal('fp_outdir')">${t('浏览...')}</button>
       </div>
       <div class="row">
-        <label>输出格式</label>
+        <label>${t('输出格式')}</label>
         <select id="fp_outfmt" style="width:auto" onchange="liveFileParam()">
-          <option value="">跟随批处理</option>
+          <option value="">${t('跟随批处理')}</option>
           <option value="stl">STL</option>
           <option value="3mf">3MF</option>
           <option value="obj">OBJ</option>
@@ -1881,25 +1929,25 @@ function toggleParamPanel(idx) {
         </select>
       </div>
       <div class="row">
-        <label>文件名格式</label>
-        <input type="text" id="fp_name_tmpl" value="${(f.params && f.params.out_name_fmt) || ''}" placeholder="留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接" style="flex:1" oninput="fpnmPreview()" onchange="liveFileParam()">
-      <button class="btn secondary" id="fpnm_toggle_btn" onclick="toggleFpNameBuilder()">🧩 拼名称</button>
+        <label>${t('文件名格式')}</label>
+        <input type="text" id="fp_name_tmpl" value="${(f.params && f.params.out_name_fmt) || ''}" placeholder="${t('留空 = 原名_filled.扩展名；或点右侧按钮拼图拼接')}" style="flex:1" oninput="fpnmPreview()" onchange="liveFileParam()">
+      <button class="btn secondary" id="fpnm_toggle_btn" onclick="toggleFpNameBuilder()">🧩 ${t('拼名称')}</button>
 
       </div>
       <div id="fp_name_builder" style="display:none;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 12px;margin:-2px 0 10px">
-        <div style="font-size:12px;color:#8b949e;margin-bottom:6px">点下面的词块往右拼，拼成你想要的文件名格式：</div>
-        <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">名称</span><span class="nm-chips" id="fpnm_g1"></span></div>
-        <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">参数</span><span class="nm-chips" id="fpnm_g2"></span></div>
-        <div style="margin-bottom:8px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">符号</span><span class="nm-chips" id="fpnm_g3"></span></div>
+        <div style="font-size:12px;color:#8b949e;margin-bottom:6px">${t('点下面的词块往右拼，拼成你想要的文件名格式：')}</div>
+        <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">${t('名称')}</span><span class="nm-chips" id="fpnm_g1"></span></div>
+        <div style="margin-bottom:6px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">${t('参数')}</span><span class="nm-chips" id="fpnm_g2"></span></div>
+        <div style="margin-bottom:8px"><span style="font-size:12px;color:#58a6ff;margin-right:6px">${t('符号')}</span><span class="nm-chips" id="fpnm_g3"></span></div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="fpnmUndo()">撤销</button>
-          <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="fpnmClear()">清空</button>
+          <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="fpnmUndo()">${t('撤销')}</button>
+          <button class="btn secondary" style="padding:3px 12px;font-size:12px" onclick="fpnmClear()">${t('清空')}</button>
           <span id="fpnm_preview" style="font-size:12px;color:#3fb68b;font-family:Consolas,monospace"></span>
         </div>
       </div>
       <div class="pm-btns">
-        <button class="btn secondary" onclick="resetFileParams(${idx})">恢复批处理参数值</button>
-        <button class="btn secondary" onclick="closeParamPanel()">收起</button>
+        <button class="btn secondary" onclick="resetFileParams(${idx})">${t('恢复批处理参数值')}</button>
+        <button class="btn secondary" onclick="closeParamPanel()">${t('收起')}</button>
       </div>`;
     rows[idx].after(div);
     document.getElementById('fp_orientation').value = f.orientation || '';
@@ -2032,30 +2080,30 @@ function renderFileList() {
     document.getElementById('file_search_bar').style.display = hasFiles ? 'flex' : 'none';
     document.getElementById('filelist_resize').style.display = hasFiles ? '' : 'none';
     document.getElementById('collapse_bar2').style.display = hasFiles ? '' : 'none';
-    document.getElementById('file_count').textContent = hasFiles ? `(${fileQueue.length} 个文件)` : '';
+    document.getElementById('file_count').textContent = hasFiles ? `(${fileQueue.length} ${t('个文件')})` : '';
     // 渲染文件标签页（点击切换当前文件）
     const tabs = document.getElementById('file_tabs');
     tabs.style.display = hasFiles ? 'flex' : 'none';
     tabs.innerHTML = fileQueue.map((f, i) => {
         const active = (i === selectedFileIdx);
-        return `<div class="file-tab${active ? ' active' : ''}" onclick="selectFile(${i}, event)"><span class="ft-name">${esc(f.name)}</span><span class="ft-x" onclick="removeFile(${i});event.stopPropagation()" title="移除">×</span></div>`;
+        return `<div class="file-tab${active ? ' active' : ''}" onclick="selectFile(${i}, event)"><span class="ft-name">${esc(f.name)}</span><span class="ft-x" onclick="removeFile(${i});event.stopPropagation()" title="${t('移除')}">×</span></div>`;
     }).join('');
     // 渲染文件列表
     el.innerHTML = fileQueue.map((f, i) => {
         const ready = !!f.serverPath;
         const stateColor = ready ? '' : (f.tooLarge ? '#f85149' : '#d29922');
-        const stateText = ready ? '已就绪' : (f.tooLarge ? '超过 2 GiB 上限，未上传' : '未就绪（上传中）');
+        const stateText = ready ? t('已就绪') : (f.tooLarge ? t('超过 2 GiB 上限，未上传') : t('未就绪（上传中）'));
         const isSelected = (i === selectedFileIdx);
         const sizeText = f.size ? (f.size > 1048576 ? (f.size/1048576).toFixed(1)+' MB' : Math.round(f.size/1024)+' KB') : '';
-        const gearBtn = `<span class="pm-gear${f.params ? ' on' : ''}" onclick="toggleParamPanel(${i});event.stopPropagation()" title="单独设置该文件参数">⚙</span>`;
+        const gearBtn = `<span class="pm-gear${f.params ? ' on' : ''}" onclick="toggleParamPanel(${i});event.stopPropagation()" title="${t('单独设置该文件参数')}">⚙</span>`;
         const sumText = ready ? paramSummary(f) : '';
         return `<div class="file-item" onclick="selectFile(${i}, event)" style="cursor:pointer${isSelected ? ';border-color:#58a6ff;background:#0d1b2a' : ''}">
-            <input type="checkbox" class="file-check"${f.checked !== false ? ' checked' : ''} onclick="event.stopPropagation()" onchange="fileQueue[${i}].checked=this.checked" title="勾选要参与处理的文件">
+            <input type="checkbox" class="file-check"${f.checked !== false ? ' checked' : ''} onclick="event.stopPropagation()" onchange="fileQueue[${i}].checked=this.checked" title="${t('勾选要参与处理的文件')}">
             <span class="name" style="color:${stateColor}" title="${esc(f.name)}（${stateText}）">${esc(f.name)}</span>
-            <span class="pm-sum" title="该文件当前生效参数">${sumText}</span>
-            <span class="size" title="文件大小">${sizeText}</span>
+            <span class="pm-sum" title="${t('该文件当前生效参数')}">${sumText}</span>
+            <span class="size" title="${t('文件大小')}">${sizeText}</span>
             ${gearBtn}
-            <span class="rm" onclick="removeFile(${i});event.stopPropagation()" title="从队列移除该文件">×</span>
+            <span class="rm" onclick="removeFile(${i});event.stopPropagation()" title="${t('从队列移除该文件')}">×</span>
         </div>`;
     }).join('');
 }
@@ -2074,7 +2122,7 @@ async function requestPreview() {
 
     // 显示进度条
     document.getElementById('section_progress').style.display = '';
-    document.getElementById('section_svg').innerHTML = '<span style="color:#484f58;font-size:13px">计算中...</span>';
+    document.getElementById('section_svg').innerHTML = '<span style="color:#484f58;font-size:13px">' + t('计算中...') + '</span>';
 
     previewAbort = new AbortController();
     try {
@@ -2095,7 +2143,7 @@ async function requestPreview() {
     } catch (e) {
         if (e.name !== 'AbortError') {
             document.getElementById('section_progress').style.display = 'none';
-            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">请求失败' + (netHint(e) ? '：本地服务可能未运行，请重新双击 run.bat 后刷新' : '') + '</span>';
+            document.getElementById('section_svg').innerHTML = '<span style="color:#f85149;font-size:13px">' + t('请求失败') + (netHint(e) ? t('：本地服务可能未运行，请重新双击 run.bat 后刷新') : '') + '</span>';
         }
     }
 }
@@ -2116,7 +2164,7 @@ function renderPreviewSVG(data, filmArea, bedWarning, filmBounds, modelArea, lay
     if (!data || !Array.isArray(data.model_projection) || !Array.isArray(data.film_regions)) {
         el.innerHTML = '';
         const pe = document.getElementById('preview_error');
-        if (pe) { pe.textContent = '预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情'; pe.classList.add('show'); }
+        if (pe) { pe.textContent = t('预览数据缺失：模型加载失败（可能是伴生文件缺失或格式损坏），请查看详情'); pe.classList.add('show'); }
         return;
     }
     // 截面标高图例（UI③）：平台 0 / 切片取位高度 / 膜顶标高（后端 preview_section 给出）
@@ -2185,22 +2233,22 @@ function renderPreviewSVG(data, filmArea, bedWarning, filmBounds, modelArea, lay
         const gFilm = filmArea * thickness * density / 1000;
         // 面积自适应精度：归一化单位模型面积 <1mm² 时保留 3 位小数，避免抹零
         const fmtA = (v) => v < 1 ? v.toFixed(3) : v.toFixed(0);
-        extra += `<div style="margin-top:4px;font-size:12px;color:#8b949e">首层总面积：${fmtA(total)} mm²（模型 ${fmtA(modelArea)} + 薄膜 ${fmtA(filmArea)}）</div>`;
+        extra += `<div style="margin-top:4px;font-size:12px;color:#8b949e">${t('首层总面积：')}${fmtA(total)} mm²${t('（模型 ')}${fmtA(modelArea)} + ${t('薄膜 ')}${fmtA(filmArea)}${t('）')}</div>`;
         if (modelArea < 1e-3) {
-            extra += `<div style="margin-top:2px;font-size:12px;color:#58a6ff">薄膜占比：${pctTotal.toFixed(1)}%（模型面积极小，占比无参考意义）</div>`;
+            extra += `<div style="margin-top:2px;font-size:12px;color:#58a6ff">${t('薄膜占比：')}${pctTotal.toFixed(1)}${t('%（模型面积极小，占比无参考意义）')}</div>`;
         } else {
             const pctModel = filmArea / modelArea * 100;
-            extra += `<div style="margin-top:2px;font-size:12px;color:#58a6ff">薄膜占比：${pctTotal.toFixed(1)}%（相当于模型面积的 +${pctModel >= 100000 ? pctModel.toFixed(0) : pctModel.toFixed(1)}%）</div>`;
+            extra += `<div style="margin-top:2px;font-size:12px;color:#58a6ff">${t('薄膜占比：')}${pctTotal.toFixed(1)}${t('%（相当于模型面积的 +')}${pctModel >= 100000 ? pctModel.toFixed(0) : pctModel.toFixed(1)}${t('%）')}</div>`;
         }
-        extra += `<div style="margin-top:2px;font-size:12px;color:#3fb68b">薄膜耗材：${gFilm.toFixed(1)} g（按膜厚 ${thickness} mm，${matLabel}）</div>`;
+        extra += `<div style="margin-top:2px;font-size:12px;color:#3fb68b">${t('薄膜耗材：')}${gFilm.toFixed(1)} ${t('g（按膜厚 ')}${thickness} ${t('mm，')}${matLabel}）</div>`;
         if (modelArea < 1 && filmArea > 0) {
-            extra += `<div style="margin-top:2px;font-size:12px;color:#d29922">⚠ 模型投影面积极小（${modelArea.toFixed(3)} mm²），模型单位可能不是 mm：外扩等参数为绝对毫米值，相对此模型过大，建议缩放模型后再处理</div>`;
+            extra += `<div style="margin-top:2px;font-size:12px;color:#d29922">${t('⚠ 模型投影面积极小（')}${modelArea.toFixed(3)} ${t('mm²），模型单位可能不是 mm：外扩等参数为绝对毫米值，相对此模型过大，建议缩放模型后再处理')}</div>`;
         }
     }
     if (bedWarning) {
         extra += `<div style="margin-top:4px;font-size:12px;color:#f85149">⚠ ${bedWarning}</div>`;
     } else if (filmBounds) {
-        extra += `<div style="margin-top:4px;font-size:12px;color:#8b949e">覆膜总尺寸：${filmBounds[0].toFixed(1)} × ${filmBounds[1].toFixed(1)} mm</div>`;
+        extra += `<div style="margin-top:4px;font-size:12px;color:#8b949e">${t('覆膜总尺寸：')}${filmBounds[0].toFixed(1)} × ${filmBounds[1].toFixed(1)} mm</div>`;
     }
     el.innerHTML = svg;
     document.getElementById('section_extra').innerHTML = extra;
@@ -2210,7 +2258,7 @@ function renderPreviewSVG(data, filmArea, bedWarning, filmBounds, modelArea, lay
 let _zoom = { s: 1, x: 0, y: 0, dragging: false, lx: 0, ly: 0 };
 function openZoom() {
     const svg = document.getElementById('section_svg').querySelector('svg');
-    if (!svg) { toast('请先生成首层预览', 'err'); return; }
+    if (!svg) { toast(t('请先生成首层预览'), 'err'); return; }
     _zoom = { s: 1, x: 0, y: 0, dragging: false, lx: 0, ly: 0 };
     document.getElementById('zoom_svg').innerHTML = svg.outerHTML;
     document.getElementById('zoom_overlay').style.display = 'flex';
@@ -2249,7 +2297,7 @@ function getDensity() {
 
 function getMatLabel() {
     const mat = document.getElementById('material_sel').value;
-    return mat === 'CUSTOM' ? `自定义 ${getDensity().toFixed(2)}` : mat;
+    return mat === 'CUSTOM' ? `${t('自定义')} ${getDensity().toFixed(2)}` : mat;
 }
 
 // 缓存最近一次预览数据，切换耗材时无需重新请求即可刷新预估
@@ -2265,18 +2313,18 @@ function previewKey(f, cfg, orient) {
 function displayModelInfo(info) {
     const el = document.getElementById('modelinfo');
     if (!info) {
-        el.innerHTML = '<span style="color:#484f58">加载中...</span>';
+        el.innerHTML = '<span style="color:#484f58">' + t('加载中...') + '</span>';
         return;
     }
     const matLabel = getMatLabel();
     const density = getDensity();
     let html = `<b>${esc(info.name)}</b><br>
-        尺寸：${info.extents[0]} × ${info.extents[1]} × ${info.extents[2]} mm<br>
-        表面积：${info.area_cm2} cm²`;
+        ${t('尺寸：')}${info.extents[0]} × ${info.extents[1]} × ${info.extents[2]} mm<br>
+        ${t('表面积：')}${info.area_cm2} cm²`;
     if (info.volume_cm3 !== null) {
-        html += `<br>体积：${info.volume_cm3} cm³ &nbsp;|&nbsp; 预估耗材：${(info.volume_cm3 * density).toFixed(1)} g (${matLabel})`;
+        html += `<br>${t('体积：')}${info.volume_cm3} cm³ &nbsp;|&nbsp; ${t('预估耗材：')}${(info.volume_cm3 * density).toFixed(1)} g (${matLabel})`;
     }
-    html += `<br>水密性：${info.watertight ? '✓ 是' : '✗ 否'}`;
+    html += `<br>${t('水密性：')}${info.watertight ? t('✓ 是') : t('✗ 否')}`;
     el.innerHTML = html;
 }
 
@@ -2354,7 +2402,7 @@ async function loadCfg() {
         if (c.bed_d) document.getElementById('bed_d').value = c.bed_d;
         toggleFillHoles();
     } catch (e) {
-        toast('设置加载失败，使用界面默认值' + netHint(e), 'err');
+        toast(t('设置加载失败，使用界面默认值') + netHint(e), 'err');
     }
 }
 
@@ -2363,14 +2411,14 @@ async function loadCfg() {
 // ═══════════════════════════════════════════════════════════
 const NM_GROUPS = [
     { id: 'nm_g1', chips: [
-        ['原名称', '{stem}'], ['原文件名', '{name}'], ['扩展名', '{ext}'], ['大写扩展名', '{EXT}'],
+        [t('原名称'), '{stem}'], [t('原文件名'), '{name}'], [t('扩展名'), '{ext}'], [t('大写扩展名'), '{EXT}'],
     ]},
     { id: 'nm_g2', chips: [
-        ['厚度', '{thickness}'], ['外扩', '{outward}'],
-        ['轮廓(凸包/沿边)', '{mode}'], ['孔洞(填/不填)', '{holes}'],
+        [t('厚度'), '{thickness}'], [t('外扩'), '{outward}'],
+        [t('轮廓(凸包/沿边)'), '{mode}'], [t('孔洞(填/不填)'), '{holes}'],
     ]},
     { id: 'nm_g3', chips: [
-        ['下划线', '_'], ['短横线', '-'], ['点', '.'],
+        [t('下划线'), '_'], [t('短横线'), '-'], [t('点'), '.'],
     ]},
 ];
 let nmStack = [];  // 记录每次追加的词块长度，供撤销用
@@ -2421,7 +2469,7 @@ function nmPreview() {
     const p = document.getElementById('nm_preview');
     const tmpl = document.getElementById('outname_fmt').value.trim();
     const ext = document.getElementById('outfmt').value;
-    if (!tmpl) { p.textContent = '留空 = 原名_filled.' + ext; return; }
+    if (!tmpl) { p.textContent = t('留空 = 原名_filled.') + ext; return; }
     let fname = (fileQueue && fileQueue.length) ? (fileQueue[0].name || '') : '';
     fname = fname.split(/[\\/]/).pop() || 'model.' + ext;
     const stem = fname.replace(/\.[^.]+$/, '');
@@ -2429,11 +2477,11 @@ function nmPreview() {
         stem: stem, name: fname, ext: ext, EXT: ext.toUpperCase(),
         thickness: parseFloat(document.getElementById('thickness').value) || 0.1,
         outward: parseFloat(document.getElementById('outward').value) || 7,
-        mode: ((document.querySelector('input[name=mode]:checked') || {}).value === 'hull') ? '凸包' : '沿边',
-        holes: document.getElementById('fill_holes').checked ? '填孔' : '不填孔',
-        union: document.getElementById('boolean_union').checked ? '并集' : '非并集',
+        mode: ((document.querySelector('input[name=mode]:checked') || {}).value === 'hull') ? t('凸包') : t('沿边'),
+        holes: document.getElementById('fill_holes').checked ? t('填孔') : t('不填孔'),
+        union: document.getElementById('boolean_union').checked ? t('并集') : t('非并集'),
         material: document.getElementById('material_sel').value,
-        film: document.getElementById('add_film').checked ? '膜' : '转换',
+        film: document.getElementById('add_film').checked ? t('膜') : t('转换'),
     };
     let out = tmpl;
     for (const k of Object.keys(map)) out = out.split('{' + k + '}').join(String(map[k]));
@@ -2441,7 +2489,7 @@ function nmPreview() {
     out = out.trim().replace(/^\.+/, '');
     if (!out) out = stem + '_filled.' + ext;
     if (!out.includes('.')) out += '.' + ext;
-    p.textContent = '预览：' + out;
+    p.textContent = t('预览：') + out;
 }
 
 // ── 单文件面板的同款拼图（目标输入为 fp_name_tmpl，参数取该文件生效值）──
@@ -2513,18 +2561,18 @@ function fpnmPreview() {
     const f = fileQueue[_openParamIdx];
     const tmpl = el.value.trim();
     const ext = document.getElementById('fp_outfmt').value || document.getElementById('outfmt').value;
-    if (!tmpl) { p.textContent = '留空 = 原名_filled.' + ext; return; }
+    if (!tmpl) { p.textContent = t('留空 = 原名_filled.') + ext; return; }
     let fname = (f && f.name) ? (f.name.split(/[\\/]/).pop() || ('model.' + ext)) : ('model.' + ext);
     const stem = fname.replace(/\.[^.]+$/, '');
     const c = f ? effRunCfg(f) : { thickness: 0.1, outward: 7, mode: 'hull', fill_holes: true, boolean_union: true, add_film: true };
     const map = {
         stem: stem, name: fname, ext: ext, EXT: ext.toUpperCase(),
         thickness: c.thickness, outward: c.outward,
-        mode: (c.mode === 'hull') ? '凸包' : '沿边',
-        holes: c.fill_holes ? '填孔' : '不填孔',
-        union: c.boolean_union ? '并集' : '非并集',
+        mode: (c.mode === 'hull') ? t('凸包') : t('沿边'),
+        holes: c.fill_holes ? t('填孔') : t('不填孔'),
+        union: c.boolean_union ? t('并集') : t('非并集'),
         material: document.getElementById('material_sel').value,
-        film: c.add_film ? '膜' : '转换',
+        film: c.add_film ? t('膜') : t('转换'),
     };
     let out = tmpl;
     for (const k of Object.keys(map)) out = out.split('{' + k + '}').join(String(map[k]));
@@ -2532,7 +2580,7 @@ function fpnmPreview() {
     out = out.trim().replace(/^\.+/, '');
     if (!out) out = stem + '_filled.' + ext;
     if (!out.includes('.')) out += '.' + ext;
-    p.textContent = '预览：' + out;
+    p.textContent = t('预览：') + out;
 }
 
 
@@ -2543,10 +2591,10 @@ async function doRun() {
     // 只处理勾选的文件（复选框默认全勾）
     const checks = Array.from(document.querySelectorAll('.file-check'));
     const ready = fileQueue.filter((f, i) => f.serverPath && checks[i] && checks[i].checked);
-    if (!fileQueue.some(f => f.serverPath)) { toast('请先选择文件', 'err'); return; }
-    if (!ready.length) { toast('请先勾选要处理的文件', 'err'); return; }
+    if (!fileQueue.some(f => f.serverPath)) { toast(t('请先选择文件'), 'err'); return; }
+    if (!ready.length) { toast(t('请先勾选要处理的文件'), 'err'); return; }
     const outdir = document.getElementById('outdir').value.trim();
-    if (!outdir) { toast('请指定输出目录', 'err'); return; }
+    if (!outdir) { toast(t('请指定输出目录'), 'err'); return; }
     const cfg = getCfg();
     let r, d;
     try {
@@ -2569,13 +2617,13 @@ async function doRun() {
         }
         d = await r.json();
     } catch (e) {
-        toast('无法提交任务: ' + e.message + netHint(e), 'err');
+        toast(t('无法提交任务:') + ' ' + e.message + netHint(e), 'err');
         return;
     }
-    if (d.error) { toast('错误: ' + d.error, 'err'); return; }
+    if (d.error) { toast(t('错误:') + ' ' + d.error, 'err'); return; }
     _wasBusy = true;  // 标记进行中：即使生成快于轮询间隔，结束时也能弹出结果通知
     setBusy(true);
-    toast(ready.length === 1 ? '开始生成' : `批量处理 ${ready.length} 个文件`, 'ok');
+    toast(ready.length === 1 ? t('开始生成') : `${t('批量处理')} ${ready.length} ${t('个文件')}`, 'ok');
 }
 
 function setBusy(b) {
@@ -2607,8 +2655,8 @@ document.getElementById('importfile').onchange = function () {
             fetch('/api/config_import', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ config: c })
-            }).then(() => { loadCfg(); toast('配置已导入', 'ok'); });
-        } catch (err) { toast('导入失败: ' + err, 'err'); }
+            }).then(() => { loadCfg(); toast(t('配置已导入'), 'ok'); });
+        } catch (err) { toast(t('导入失败:') + ' ' + err, 'err'); }
     };
     reader.readAsText(f);
 };
@@ -2655,7 +2703,7 @@ async function pickOutputDirSystem() {
         if (d.error) throw new Error(d.error);
         // 用户在对话框中取消，保持原值
     } catch (e) {
-        const path = prompt('请输入输出目录路径：', cur);
+        const path = prompt(t('请输入输出目录路径：'), cur);
         if (path) document.getElementById('outdir').value = path;
     }
 }
@@ -2737,12 +2785,12 @@ function fmRenderTree() {
         g.textContent = label;
         tree.appendChild(g);
     };
-    grp('快速访问');
+    grp(t('快速访问'));
     (_fmTreeData.qa || []).forEach(item => {
         if (item.path === 'ThisPC') return;  // 此电脑单列一组
         mkItem(item.icon || 'folder', item.name, item.path);
     });
-    grp('此电脑');
+    grp(t('此电脑'));
     if (cur === 'QuickAccess') {
         // 在快速访问根级时高亮组标题
     }
@@ -2768,7 +2816,7 @@ async function fmGo(path) {
             body: JSON.stringify({ path })
         });
         const d = await r.json();
-        if (!d.ok) { toast(d.error || '无法读取目录', 'err'); return; }
+        if (!d.ok) { toast(d.error || t('无法读取目录'), 'err'); return; }
         _fmCurrent = d.path;
         _fmParent = d.parent;
         fmSyncUpBtn();
@@ -2777,7 +2825,7 @@ async function fmGo(path) {
         document.getElementById('fm_selected_hint').textContent = '';
         fmRenderCrumbs(d.path);
         fmRenderDirs(d);
-    } catch (e) { toast('目录读取失败：' + e + netHint(e), 'err'); }
+    } catch (e) { toast(t('目录读取失败：') + e + netHint(e), 'err'); }
 }
 function fmRefresh() { if (_fmCurrent) fmGo(_fmCurrent); }
 function fmUp() { if (_fmParent) fmGo(_fmParent); }
@@ -2790,12 +2838,12 @@ function fmSyncUpBtn() {
         up.disabled = !_fmParent;
         up.style.opacity = _fmParent ? '1' : '0.35';
         up.style.cursor = _fmParent ? 'pointer' : 'default';
-        up.title = _fmParent ? '' : '已在最高层级（此电脑）';
+        up.title = _fmParent ? '' : t('已在最高层级（此电脑）');
     }
 }
 
 async function fmMkdir() {
-    const name = prompt('新文件夹名称：', '新建文件夹');
+    const name = prompt(t('新文件夹名称：'), t('新建文件夹'));
     if (!name) return;
     try {
         const r = await fetch('/api/fs_mkdir', {
@@ -2803,14 +2851,14 @@ async function fmMkdir() {
             body: JSON.stringify({ path: _fmCurrent, name })
         });
         const d = await r.json();
-        if (!d.ok) { toast(d.error || '创建失败', 'err'); return; }
+        if (!d.ok) { toast(d.error || t('创建失败'), 'err'); return; }
         fmRefresh();
-    } catch (e) { toast('创建失败：' + e + netHint(e), 'err'); }
+    } catch (e) { toast(t('创建失败：') + e + netHint(e), 'err'); }
 }
 
 function fmConfirm() {
     const p = document.getElementById('fm_path').value.trim();
-    if (!p) { toast('请输入或选择目录', 'err'); return; }
+    if (!p) { toast(t('请输入或选择目录'), 'err'); return; }
     document.getElementById(_fmTarget).value = p;
     localStorage.setItem('ff_last_outdir', p);
     closeFolderModal();
@@ -2841,10 +2889,10 @@ function fmRenderCrumbs(path) {
         return s;
     };
     if (path === 'QuickAccess') {
-        box.appendChild(mkCrumb('快速访问', null, true, 'home'));
+        box.appendChild(mkCrumb(t('快速访问'), null, true, 'home'));
         return;
     }
-    box.appendChild(mkCrumb('快速访问', 'QuickAccess', false, 'home'));
+    box.appendChild(mkCrumb(t('快速访问'), 'QuickAccess', false, 'home'));
     box.appendChild(mkSep());
     if (path === 'ThisPC') {
         box.appendChild(mkCrumb('此电脑', null, true, 'desktop'));
@@ -2881,10 +2929,10 @@ function fmRenderDirs(d) {
         d.drives.forEach(drv => mkRow('harddrive', drv.name, drv.meta || '', drv.path, () => fmGo(drv.path)));
     }
     d.dirs.forEach(dir => mkRow(dir.icon || 'folder', dir.name,
-        dir.files >= 0 ? `${dir.files} 项 · ${dir.mtime}` : (dir.mtime || ''),
+        dir.files >= 0 ? `${dir.files} ${t('项 ·')} ${dir.mtime}` : (dir.mtime || ''),
         dir.path, () => fmGo(dir.path)));
     if (!d.dirs.length && !(d.drives && d.drives.length)) {
-        list.innerHTML = '<div class="fm-empty">（无子文件夹，可直接输入路径或新建）</div>';
+        list.innerHTML = '<div class="fm-empty">' + t('（无子文件夹，可直接输入路径或新建）') + '</div>';
     }
 }
 
@@ -2964,7 +3012,7 @@ function showExport(title, content, filename, opts) {
 }
 function closeExport() { document.getElementById('export_modal').style.display = 'none'; }
 function downloadExport() {
-    if (!_exportData.blob && !_exportData.text) { toast('没有可下载的内容', 'err'); return; }
+    if (!_exportData.blob && !_exportData.text) { toast(t('没有可下载的内容'), 'err'); return; }
     const blob = _exportData.blob
         || new Blob([_exportData.text], { type: _exportData.mime + ';charset=utf-8' });
     const a = document.createElement('a');
@@ -2977,16 +3025,16 @@ function downloadExport() {
 // 日志导出：读取当前日志 → 临时展示 → 可下载
 function exportLog() {
     const text = document.getElementById('log').innerText.trim();
-    if (!text) { toast('日志为空', 'err'); return; }
+    if (!text) { toast(t('日志为空'), 'err'); return; }
     const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    showExport('日志导出预览', text, `firstcoat_log_${ts}.txt`);
+    showExport(t('日志导出预览'), text, `firstcoat_log_${ts}.txt`);
 }
 
 // 批量汇总表：收集所有已上传文件信息 → 临时表格展示 → 可下载 CSV
 async function generateBatchSummary() {
     const ready = fileQueue.filter(f => f.serverPath);
-    if (!ready.length) { toast('请先上传文件', 'err'); return; }
-    toast(`正在汇总 ${ready.length} 个文件...`, 'ok');
+    if (!ready.length) { toast(t('请先上传文件'), 'err'); return; }
+    toast(`${t('正在汇总')} ${ready.length} ${t('个文件')}...`, 'ok');
     const matLabel = getMatLabel();
     const density = getDensity();
     const rows = [];
@@ -3009,20 +3057,20 @@ async function generateBatchSummary() {
                 `${info.extents[0]}×${info.extents[1]}×${info.extents[2]}`,
                 info.volume_cm3 != null ? info.volume_cm3 : '—',
                 weight,
-                info.watertight ? '是' : '否',
-                f.params ? '自定义' : '全局']);
+                info.watertight ? t('是') : t('否'),
+                f.params ? t('自定义') : t('全局')]);
         } else {
-            rows.push([f.name, '—', '—', '—', '—', f.params ? '自定义' : '全局']);
+            rows.push([f.name, '—', '—', '—', '—', f.params ? t('自定义') : t('全局')]);
         }
     }
     // 真实 HTML 表格预览（单位随表头标注，耗材口径附说明）；esc 用 <script> 顶部全局版本
-    const header = ['文件名', '尺寸 (mm)', '体积 (cm³)', '耗材预估 (g)', '水密性', '参数来源'];
+    const header = [t('文件名'), t('尺寸 (mm)'), t('体积 (cm³)'), t('耗材预估 (g)'), t('水密性'), t('参数来源')];
     let html = '<table class="sum-table"><thead><tr>'
         + header.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>';
     rows.forEach(r => { html += '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>'; });
     html += '</tbody></table>';
-    html += `<p class="sum-note">耗材预估(g) = 体积(cm³) × 当前耗材密度（${esc(matLabel)}，${density} g/cm³），仅计算模型实体本身、不含附着膜；<br>`
-        + '水密性：✓ = 网格封闭可正常打印；参数来源"自定义" = 该文件使用覆盖批处理的单独参数。</p>';
+    html += `<p class="sum-note">${t('耗材预估(g) = 体积(cm³) × 当前耗材密度（')}${esc(matLabel)}，${density} g/cm³）${t('，仅计算模型实体本身、不含附着膜；')}<br>`
+        + t('水密性：✓ = 网格封闭可正常打印；参数来源"自定义" = 该文件使用覆盖批处理的单独参数。') + '</p>';
     // XLSX 下载（后端生成：真实表格、单位表头、说明行、自适应列宽行高）
     let blob = null;
     try {
@@ -3032,7 +3080,7 @@ async function generateBatchSummary() {
         });
         if (r.ok) blob = await r.blob();
     } catch (e) {}
-    showExport(`批量汇总表（${rows.length} 个文件）`, html, 'firstcoat_summary.xlsx',
+    showExport(`${t('批量汇总表（')}${rows.length} ${t('个文件）')}`, html, 'firstcoat_summary.xlsx',
                { blob, html: true });
 }
 
