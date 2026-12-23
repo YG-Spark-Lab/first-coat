@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""FirstCoat v1.7.0 release builder.
+"""FirstCoat v1.8.0 release builder.
 
 Builds the 2 portable editions + source zip + SHA256SUMS:
   FirstCoat-v{V}-win64-native.zip
@@ -11,8 +11,7 @@ The variant split keeps the native edition gating
 INPUT_EXTS = 13 mesh formats (STL/3MF/OBJ/PLY/GLTF/GLB/DAE/OFF/BINVOX/STEP/STP/IGES/IGS) and
 OUTPUT_FORMATS = 7 (STL/3MF/OBJ/PLY/GLTF/OFF/DAE); the STL-only edition keeps
 INPUT_EXTS={'.stl'}, OUTPUT_FORMATS=['stl']. Both share one Chinese-UI
-firstcoat.py differing only in gate constants; the UI is Chinese-only.
-check_stl_only() validates the STL-only variant source.
+firstcoat.py differing only in gate constants; the UI is Chinese-only. check_stl_only() validates the STL-only variant source.
 
 Usage:
   python build_variants.py --runtime <path-to-runtime-dir>   # full build into dist/
@@ -27,7 +26,7 @@ import re
 
 ROOT = pathlib.Path(__file__).resolve().parent
 DIST = ROOT / 'dist'
-VERSION = '1.7.0'
+VERSION = '1.8.0'
 
 
 def check_stl_only(src_path):
